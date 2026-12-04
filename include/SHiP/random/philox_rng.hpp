@@ -22,7 +22,9 @@
 
 #include <Random123/philox.h>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 
@@ -43,73 +45,97 @@ enum class Precision : std::uint8_t { Bits32, Bits53 };
 class PhiloxRng {
    public:
     /// key_hi selects an independent stream, so different generators seeded
-    // with the same seed draw uncorrelated sequences. substream initializes
-    // the counter, giving each (seed, key_hi, substream) triple a disjoint
+    /// with the same seed draw uncorrelated sequences. substream initializes
+    /// the counter, giving each (seed, key_hi, substream) triple a disjoint
     /// counter range. Use it for per-event sub-streams of one seed without
     /// perturbing the key (a key derived as seed ^ event would collide across
     /// seeds: XOR is not injective in (seed, event)).
-    // The sub-stream index is 64 bits wide, split over counter words 1 (low)
-    // and 2 (high), so event numbers beyond 2^32 don't wrap onto earlier
-    // events. Indices below 2^32 leave word 2 at zero, as before.
+    ///
+    /// The sub-stream index is 64 bits wide, split over counter words 1 (low)
+    /// and 2 (high), so event numbers beyond 2^32 don't wrap onto earlier
+    /// events. Indices below 2^32 leave word 2 at zero.
     explicit PhiloxRng(std::uint32_t seed, std::uint32_t key_hi = 0xBEEFCAFE,
                        std::uint64_t substream = 0)
         : key_{{seed, key_hi}},
           ctr_{{0, static_cast<std::uint32_t>(substream),
                 static_cast<std::uint32_t>(substream >> 32u), 0}} {}
 
-    /// Uniform in [0, 1), with 32 bits of resolution.
-    double uniform() {
-        if (idx_ >= 4) {
-            buf_ = rng_(ctr_, key_);
-            ctr_[0]++;
-            idx_ = 0;
+    /// @name UniformRandomBitGenerator interface
+    /// Lets PhiloxRng drive the standard library: std::shuffle,
+    /// std::uniform_int_distribution and the like. Each call returns the next
+    /// raw 32-bit Philox word from the same buffer the draw methods use, so it
+    /// consumes exactly what one uniform() would. The algorithms of the
+    /// standard distributions are left to the implementation, so their
+    /// results can differ between standard libraries even though the words
+    /// fed to them do not.
+    /// @{
+    using result_type = std::uint32_t;
+    static constexpr result_type min() { return std::numeric_limits<result_type>::min(); }
+    static constexpr result_type max() { return std::numeric_limits<result_type>::max(); }
+    [[nodiscard]] result_type operator()() {
+        if (idx_ >= buf_.size()) {
+            refill();
         }
-        return buf_[idx_++] * (1.0 / 4294967296.0);
+        return buf_[idx_++];
     }
+    /// @}
+
+    /// Uniform in [0, 1), with 32 bits of resolution.
+    ///
+    /// 0x1p-32 is the hexadecimal floating-point literal for 2^-32. Both
+    /// steps are exact: a double's 53-bit significand holds any 32-bit word,
+    /// and scaling by a power of two only shifts the exponent. The result is
+    /// exactly word / 2^32, with no rounding.
+    [[nodiscard]] double uniform() { return static_cast<double>((*this)()) * 0x1p-32; }
 
     /// Uniform in [lo, hi), with 32 bits of resolution.
-    double uniform(double lo, double hi) { return std::fma(hi - lo, uniform(), lo); }
+    [[nodiscard]] double uniform(double lo, double hi) { return std::fma(hi - lo, uniform(), lo); }
 
     /// Uniform in [0, 1) with full double resolution: combines two consecutive
     /// 32-bit Philox words into a 64-bit integer and keeps the top 53 bits.
     /// Use it when the sampled range spans many orders of magnitude (e.g.
     /// ps-scale jitter within a multi-second spill), where uniform() is too
-    /// coarse. If only one word is left in the buffer, it is skipped.
-    double uniform53() {
-        if (idx_ > 2) {
-            buf_ = rng_(ctr_, key_);
-            ctr_[0]++;
-            idx_ = 0;
+    /// coarse. If only one word is left in the buffer, it is skipped. The
+    /// skip depends only on the buffer position, never on the word's value,
+    /// so the words that are used stay independent and uniform.
+    [[nodiscard]] double uniform53() {
+        if (idx_ + 2 > buf_.size()) {
+            refill();
         }
         std::uint64_t const hi = buf_[idx_++];
         std::uint64_t const lo = buf_[idx_++];
         std::uint64_t const bits = (hi << 32U) | lo;
-        return static_cast<double>(bits >> 11U) * (1.0 / 9007199254740992.0);
+        return static_cast<double>(bits >> 11U) * 0x1p-53;
     }
 
     /// Uniform in [lo, hi) with full double resolution.
-    double uniform53(double lo, double hi) { return std::fma(hi - lo, uniform53(), lo); }
+    [[nodiscard]] double uniform53(double lo, double hi) {
+        return std::fma(hi - lo, uniform53(), lo);
+    }
 
     /// Gaussian deviate by the Box–Muller transform, cosine branch only (two
     /// uniforms per deviate). The first draw is flipped from [0, 1) to (0, 1]
     /// to keep the log argument nonzero.
-    double gaussian(double mean, double sigma, Precision precision = Precision::Bits32) {
+    [[nodiscard]] double gaussian(double mean, double sigma,
+                                  Precision precision = Precision::Bits32) {
         double const u1 = 1.0 - draw(precision);
         double const u2 = draw(precision);
         return std::fma(sigma * std::sqrt(-2.0 * std::log(u1)),
                         std::cos(2.0 * std::numbers::pi * u2), mean);
     }
 
-    // An approximation of a gamma function - Wilson-Hilferty (1931)
-    // This rapidly approaches a Gaussian by alpha ~ 10
-    double gamma_wh(double alpha, double scale = 1, Precision precision = Precision::Bits32) {
+    /// Approximate gamma deviate by the Wilson–Hilferty (1931) cube of a
+    /// Gaussian. The gamma distribution itself is close to Gaussian by
+    /// alpha ~ 10. Throws std::invalid_argument for alpha < 1.
+    [[nodiscard]] double gamma_wh(double alpha, double scale = 1.0,
+                                  Precision precision = Precision::Bits32) {
         if (alpha < 1.0) {
             throw std::invalid_argument(
                 "Provided alpha for gamma function approximation is less than 1. Consider using an "
                 "exact gamma function for this instance.");
         }
-        const double a = 1.0 - (1.0 / (9.0 * alpha));
-        const double b = 1.0 / (3.0 * std::sqrt(alpha));
+        double const a = 1.0 - (1.0 / (9.0 * alpha));
+        double const b = 1.0 / (3.0 * std::sqrt(alpha));
 
         double x = 0.0;
         while (x <= 0.0) {
@@ -119,11 +145,12 @@ class PhiloxRng {
         return scale * alpha * x * x * x;
     }
 
-    // An approximate beta distribution. Uses approximations of the gamma function for maximum
-    // speed. Not appropriate for very small alpha or zeta.
-    double beta_dist_approx(double alpha, double zeta, Precision precision = Precision::Bits32) {
-        const double x = gamma_wh(alpha, 1, precision);
-        const double y = gamma_wh(zeta, 1, precision);
+    /// Approximate beta deviate from two gamma_wh() draws, for speed. Not
+    /// appropriate for very small alpha or zeta.
+    [[nodiscard]] double beta_dist_approx(double alpha, double zeta,
+                                          Precision precision = Precision::Bits32) {
+        double const x = gamma_wh(alpha, 1.0, precision);
+        double const y = gamma_wh(zeta, 1.0, precision);
 
         if (x == 0.0 && y == 0.0) {
             return alpha >= zeta ? 1.0 : 0.0;  // both underflowed
@@ -131,11 +158,17 @@ class PhiloxRng {
         if (x >= y) {
             return 1.0 / (1.0 + (y / x));
         }
-        const double r = x / y;
+        double const r = x / y;
         return r / (1.0 + r);
     }
 
    private:
+    void refill() {
+        buf_ = rng_(ctr_, key_);
+        ctr_[0]++;
+        idx_ = 0;
+    }
+
     double draw(Precision precision) {
         return precision == Precision::Bits53 ? uniform53() : uniform();
     }
@@ -144,7 +177,7 @@ class PhiloxRng {
     r123::Philox4x32::key_type key_;
     r123::Philox4x32::ctr_type ctr_;
     r123::Philox4x32::ctr_type buf_{};
-    int idx_ = 4;
+    std::size_t idx_ = 4;
 };
 
 }  // namespace SHiP::random
