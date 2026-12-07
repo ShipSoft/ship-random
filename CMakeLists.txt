@@ -69,6 +69,10 @@ if(SHIPRANDOM_BUILD_TESTS)
     target_link_libraries(philox_rng_test PRIVATE SHiP::Random)
     add_test(NAME philox_rng COMMAND philox_rng_test)
 
+    add_executable(uniform_test tests/uniform_test.cpp)
+    target_link_libraries(uniform_test PRIVATE SHiP::Random)
+    add_test(NAME uniform COMMAND uniform_test)
+
     add_executable(stream_pin_test tests/stream_pin_test.cpp)
     target_link_libraries(stream_pin_test PRIVATE SHiP::Random)
     add_test(NAME stream_pins COMMAND stream_pin_test)

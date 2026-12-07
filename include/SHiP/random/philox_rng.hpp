@@ -21,6 +21,7 @@
 #pragma once
 
 #include <Random123/philox.h>
+#include <SHiP/random/uniform.hpp>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -34,13 +35,6 @@ namespace SHiP::random {
 // compiler may or may not fuse it depending on the target and flags (aarch64
 // and x86 with -mfma fuse it, plain x86-64 does not), so the same seed would
 // give different bits on different machines. std::fma rounds once everywhere.
-
-// Resolution of the uniform draws feeding the derived distributions
-// (gaussian, gamma_wh, beta_dist). Bits32 is the historical default and keeps
-// existing digitisation output bit-identical; Bits53 uses uniform53() and
-// extends the Box–Muller tail from ~6.7σ to ~8.6σ at the cost of twice as
-// many Philox words per deviate.
-enum class Precision : std::uint8_t { Bits32, Bits53 };
 
 class PhiloxRng {
    public:

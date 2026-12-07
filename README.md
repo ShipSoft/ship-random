@@ -62,7 +62,28 @@ Each call to `rng()` returns the next raw 32-bit Philox word, the same word
 `uniform()` would have used. The words are reproducible, but the standard
 library chooses the algorithm that turns them into a shuffle or a Poisson
 deviate, so the results can differ between libstdc++ and libc++. Use the
-member draw methods where the output has to match across platforms.
+member draw methods, or the functions below, where the output has to match
+across platforms.
+
+## Draws from any generator
+
+The free functions in `SHiP/random/uniform.hpp` take any generator whose
+words fill 32 or 64 bits (the `SHiP::random::FullWordGenerator` concept):
+`PhiloxRng`, `std::mt19937`, `std::mt19937_64` and the like. They turn the
+words into numbers themselves, so unlike `std::generate_canonical` and the
+`<random>` distributions they give the same results with every standard
+library.
+
+```cpp
+#include <SHiP/random/uniform.hpp>
+
+double const u = SHiP::random::uniform(rng);    // [0, 1), 32 bits
+double const v = SHiP::random::uniform53(rng);  // [0, 1), 53 bits
+```
+
+For a `PhiloxRng`, `uniform(rng)` draws exactly what `rng.uniform()` would,
+and `uniform53(rng)` what `rng.uniform53()` would, as long as the 53-bit draws
+start on an even Philox word (see `uniform.hpp`).
 
 ## Using it
 
