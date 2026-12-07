@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include <SHiP/random/precision.hpp>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -48,13 +49,6 @@ std::array<std::uint32_t, 4> philox_block(std::array<std::uint32_t, 4> const& ct
 // compiler may or may not fuse it depending on the target and flags (aarch64
 // and x86 with -mfma fuse it, plain x86-64 does not), so the same seed would
 // give different bits on different machines. std::fma rounds once everywhere.
-
-// Resolution of the uniform draws feeding the derived distributions
-// (gaussian, gamma_wh, beta_dist). Bits32 is the historical default and keeps
-// existing digitisation output bit-identical; Bits53 uses uniform53() and
-// extends the Box–Muller tail from ~6.7σ to ~8.6σ at the cost of twice as
-// many Philox words per deviate.
-enum class Precision : std::uint8_t { Bits32, Bits53 };
 
 class PhiloxRng {
    public:
@@ -197,5 +191,13 @@ class PhiloxRng {
     std::array<std::uint32_t, 4> buf_{};
     std::size_t idx_ = 4;
 };
+
+/// The free uniform53(g) of uniform.hpp, for a PhiloxRng: rng.uniform53(), so
+/// that free and member calls draw the same numbers however they are
+/// interleaved. Being a better match than the template, it is also what
+/// uniform(rng, Precision::Bits53) draws.
+[[nodiscard]] inline double uniform53(PhiloxRng& rng) {
+    return rng.uniform53();
+}
 
 }  // namespace SHiP::random

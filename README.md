@@ -71,7 +71,8 @@ Each call to `rng()` returns the next raw 32-bit Philox word, the same word
 `uniform()` would have used. The words are reproducible, but the standard
 library chooses the algorithm that turns them into a shuffle or a Poisson
 deviate, so the results can differ between libstdc++ and libc++. Use the
-member draw methods where the output has to match across platforms.
+member draw methods, or the functions below, where the output has to match
+across platforms.
 
 ### `SHiP::random::philox_block`
 
@@ -84,6 +85,26 @@ can switch to it without changing their numbers.
 std::array<std::uint32_t, 4> const words =
     SHiP::random::philox_block({lo, hi, 0, 0}, {seed, stream});
 ```
+
+## Draws from 32- and 64-bit-word generators
+
+The free functions in `SHiP/random/uniform.hpp` take any generator whose
+words fill 32 or 64 bits (the `SHiP::random::FullWordGenerator` concept):
+`PhiloxRng`, `std::mt19937`, `std::mt19937_64` and the like. They turn the
+words into numbers themselves, so unlike `std::generate_canonical` and the
+`<random>` distributions they give the same results with every standard
+library.
+
+```cpp
+#include <SHiP/random/uniform.hpp>
+
+double const u = SHiP::random::uniform(rng);    // [0, 1), 32 bits
+double const v = SHiP::random::uniform53(rng);  // [0, 1), 53 bits
+```
+
+For a `PhiloxRng`, `uniform(rng)` draws exactly what `rng.uniform()` would,
+and `uniform53(rng)` what `rng.uniform53()` would, however the free and member
+calls are interleaved.
 
 ## Using it
 
