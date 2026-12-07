@@ -14,10 +14,12 @@
 //   are hashed over 10000 interleaved draws per stream, for a grid of seeds,
 //   keys and substreams that includes the edges of the 32-bit range and
 //   substreams above 2^32, which use counter word 2.
-// - Methods that go through std::log/std::cos (gaussian, gamma_wh,
-//   beta_dist_approx) can differ in the last bit between maths libraries, so
-//   they are pinned to a relative tolerance: the first draws and the sum of a
-//   longer run.
+// - Draws that go through std::log/std::cos/std::exp (gaussian, gamma_wh,
+//   beta_dist_approx, and poisson from a PhiloxRng) can differ in the last bit
+//   between maths libraries, so they are pinned to a relative tolerance: the
+//   first draws and the sum of a longer run. poisson returns whole counts,
+//   which a last-bit difference changes only in the rare draw that lands on a
+//   boundary.
 //
 // The bit-exact part gives the same hashes on every platform and with any
 // floating-point contraction flags, because the header writes its
@@ -25,6 +27,7 @@
 // aarch64 or -mfma builds drew different bits from plain x86-64 ones.
 
 #include <SHiP/random/philox_rng.hpp>
+#include <SHiP/random/poisson.hpp>
 #include <array>
 #include <bit>
 #include <cmath>
@@ -39,6 +42,7 @@
 namespace {
 
 using SHiP::random::PhiloxRng;
+using SHiP::random::poisson;
 using SHiP::random::Precision;
 
 constexpr std::uint64_t kFnvOffset = 14695981039346656037ULL;
@@ -194,7 +198,7 @@ Distribution measure(std::string_view name, std::invocable auto draw) {
 
 // One fresh generator per distribution, so a change in one does not shift the
 // others.
-std::array<Distribution, 7> measure_all() {
+std::array<Distribution, 10> measure_all() {
     PhiloxRng g32{99, 0x12345678, 7};
     PhiloxRng g53{99, 0x12345678, 7};
     PhiloxRng ga{2026, 0x6A6D6D61, 1};
@@ -202,6 +206,10 @@ std::array<Distribution, 7> measure_all() {
     PhiloxRng gc{2026, 0x6A6D6D61, 0x100000003ULL};
     PhiloxRng ba{31, 0xBE7AD157, 5};
     PhiloxRng bb{31, 0xBE7AD157, 6};
+    PhiloxRng pa{17, 0x50495353, 1};
+    PhiloxRng pb{17, 0x50495353, 2};
+    PhiloxRng pc{17, 0x50495353, 0x100000003ULL};
+    auto const count = [](std::int64_t k) { return static_cast<double>(k); };
     return {
         measure("gaussian Bits32", [&] { return g32.gaussian(10.0, 0.5); }),
         measure("gaussian Bits53", [&] { return g53.gaussian(10.0, 0.5, Precision::Bits53); }),
@@ -212,11 +220,15 @@ std::array<Distribution, 7> measure_all() {
         measure("beta_dist_approx 2,5", [&] { return ba.beta_dist_approx(2.0, 5.0); }),
         measure("beta_dist_approx 8,3 Bits53",
                 [&] { return bb.beta_dist_approx(8.0, 3.0, Precision::Bits53); }),
+        // Both algorithms: multiplying uniforms below a mean of 10, PTRS above.
+        measure("poisson 3.7", [&] { return count(poisson(pa, 3.7)); }),
+        measure("poisson 250", [&] { return count(poisson(pb, 250.0)); }),
+        measure("poisson 4e4 Bits53", [&] { return count(poisson(pc, 4e4, Precision::Bits53)); }),
     };
 }
 
 // clang-format off
-constexpr std::array<Distribution, 7> kDistributions{{
+constexpr std::array<Distribution, 10> kDistributions{{
     // DISTRIBUTION-TABLE
     Distribution{.name = "gaussian Bits32", .first = {0x1.498c18a9503c6p+3, 0x1.2a8bae9365247p+3, 0x1.3ed5a690e7547p+3, 0x1.46bd508876126p+3}, .run_sum = 0x1.38b0beb530788p+14},
     Distribution{.name = "gaussian Bits53", .first = {0x1.302906131c82fp+3, 0x1.4b0ae8f50b2efp+3, 0x1.481f045da1d13p+3, 0x1.6366dfb94cd6bp+3}, .run_sum = 0x1.37fe2656a6531p+14},
@@ -225,6 +237,9 @@ constexpr std::array<Distribution, 7> kDistributions{{
     Distribution{.name = "gamma_wh alpha=10 Bits53", .first = {0x1.1e1079016e85dp+3, 0x1.542a3430a6a8fp+3, 0x1.fcd805615daf5p+3, 0x1.07b403d3180e5p+2}, .run_sum = 0x1.37a560424a97fp+14},
     Distribution{.name = "beta_dist_approx 2,5", .first = {0x1.6f14db0df6bd4p-4, 0x1.f1fcf55ef8b8dp-2, 0x1.7672adc5cae39p-2, 0x1.ad6d5e55c06f1p-4}, .run_sum = 0x1.211c5ebbcdf8ep+9},
     Distribution{.name = "beta_dist_approx 8,3 Bits53", .first = {0x1.26ec5cf6b0b6bp-1, 0x1.769fa8906e423p-1, 0x1.5150c144d5c4bp-1, 0x1.464e0ed9b89d6p-1}, .run_sum = 0x1.6b0883f7ab9e8p+10},
+    Distribution{.name = "poisson 3.7", .first = {0x1.cp+2, 0x1p+2, 0x1p+0, 0x1p+1}, .run_sum = 0x1.d19p+12},
+    Distribution{.name = "poisson 250", .first = {0x1.e2p+7, 0x1.ecp+7, 0x1.0bp+8, 0x1.fep+7}, .run_sum = 0x1.e94ap+18},
+    Distribution{.name = "poisson 4e4 Bits53", .first = {0x1.36bap+15, 0x1.364ap+15, 0x1.3692p+15, 0x1.38a4p+15}, .run_sum = 0x1.312cea8p+26},
 }};
 // clang-format on
 

@@ -76,4 +76,8 @@ if(SHIPRANDOM_BUILD_TESTS)
     add_executable(stream_pin_test tests/stream_pin_test.cpp)
     target_link_libraries(stream_pin_test PRIVATE SHiP::Random)
     add_test(NAME stream_pins COMMAND stream_pin_test)
+
+    add_executable(poisson_test tests/poisson_test.cpp)
+    target_link_libraries(poisson_test PRIVATE SHiP::Random)
+    add_test(NAME poisson COMMAND poisson_test)
 endif()

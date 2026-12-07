@@ -1,0 +1,215 @@
+// SPDX-FileCopyrightText: 2026 CERN for the benefit of the SHiP Collaboration
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+/// @file
+/// @brief Poisson deviates, the same on every platform, from any generator
+/// whose words fill 32 or 64 bits.
+///
+/// std::poisson_distribution leaves its algorithm to the standard library, so
+/// libstdc++ and libc++ draw different counts from the same words. poisson()
+/// fixes both the algorithm and, through uniform.hpp, the conversion of words
+/// into uniforms.
+
+#pragma once
+
+#include <SHiP/random/uniform.hpp>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <stdexcept>
+
+namespace SHiP::random {
+
+// Every multiply-add below is written as std::fma. Left as a * b + c, the
+// compiler may or may not fuse it depending on the target and flags, so the
+// same words could give different counts on different machines. std::fma
+// rounds once everywhere.
+
+/// Largest mean poisson() accepts. Up to here, every count it can return is an
+/// integer that a double holds exactly.
+inline constexpr double kMaxPoissonMean = 1e15;
+
+namespace detail {
+
+inline constexpr double kHalfLog2Pi = 0.91893853320467274178;  // log(2π) / 2
+
+/// The sum over n = 1 ... 10 of B_2n / (2n (2n - 1)) / x^(2n - 2): divided by
+/// x, it is what Stirling's formula for log Γ(x) misses. Ten terms keep the
+/// error near 1e-17 from x = 7 on.
+inline double stirling_series(double x) {
+    // B_2n / (2n (2n - 1)) for n = 1 ... 10.
+    constexpr std::array<double, 10> kStirling{
+        1.0 / 12.0,         -1.0 / 360.0,         1.0 / 1260.0, -1.0 / 1680.0,
+        1.0 / 1188.0,       -691.0 / 360360.0,    1.0 / 156.0,  -3617.0 / 122400.0,
+        43867.0 / 244188.0, -174611.0 / 125400.0,
+    };
+    double const inv = 1.0 / x;
+    double const inv2 = inv * inv;
+    double series = kStirling.back();
+    for (auto it = kStirling.rbegin() + 1; it != kStirling.rend(); ++it) {
+        series = std::fma(series, inv2, *it);
+    }
+    return series;
+}
+
+/// log(k!), for k ≥ 0: the Stirling series for log Γ(x) at x = k + 1, with
+/// arguments below 7 first shifted up by Γ(x) = Γ(x + 1) / x. std::lgamma
+/// would do, but glibc's writes the global signgam and so is not safe to call
+/// from several threads.
+inline double log_factorial(std::int64_t k) {
+    if (k < 2) {
+        return 0.0;  // 0! = 1! = 1
+    }
+    double x = static_cast<double>(k) + 1.0;
+    double shifted = 0.0;  // log of the arguments x was shifted past
+    while (x < 7.0) {
+        shifted += std::log(x);
+        x += 1.0;
+    }
+    // (x - 1/2) log x - x + log(2π)/2 + series / x
+    double const lead = std::fma(x - 0.5, std::log(x), kHalfLog2Pi - x);
+    return std::fma(stirling_series(x), 1.0 / x, lead) - shifted;
+}
+
+/// log(k!) - ((k + 1/2) log k - k + log(2π)/2), the error of Stirling's
+/// formula for k!, for k ≥ 1. It is small (1/(12k) and falling), and from
+/// k = 7 on it comes from the series directly, not as a difference of two
+/// large numbers.
+inline double stirling_error(std::int64_t k) {
+    auto const kd = static_cast<double>(k);
+    if (k >= 7) {
+        return stirling_series(kd) / kd;
+    }
+    return log_factorial(k) - std::fma(kd + 0.5, std::log(kd), kHalfLog2Pi - kd);
+}
+
+/// x log(x / m) + m - x, for x > 0 and m > 0: how far x is from m in the
+/// Poisson's log-probability. Near x = m the direct form cancels, so there it
+/// is summed as (x - m) v + 2 x (v^3/3 + v^5/5 + ...) with v = (x - m) / (x + m)
+/// (C. Loader, "Fast and accurate computation of binomial probabilities",
+/// 2000, the method of R's dpois).
+inline double poisson_deviance(double x, double m) {
+    if (std::abs(x - m) >= 0.1 * (x + m)) {
+        return std::fma(x, std::log(x / m), m - x);
+    }
+    double const v = (x - m) / (x + m);
+    double const v2 = v * v;
+    double power = 1.0;   // v^(2j)
+    double series = 0.0;  // sum over j ≥ 1 of v^(2j) / (2j + 1)
+    // |v| < 0.1, so each term is at least 100 times smaller than the last.
+    for (int j = 1; j <= 32; ++j) {
+        power *= v2;
+        double const next = series + (power / static_cast<double>((2 * j) + 1));
+        if (next == series) {
+            break;
+        }
+        series = next;
+    }
+    return std::fma(x - m, v, 2.0 * x * v * series);
+}
+
+/// log of the Poisson probability of k at `mean` > 0, by Loader's saddle-point
+/// form -poisson_deviance(k, mean) - log(2π k)/2 - stirling_error(k). Every
+/// term is small near the mode, so it stays accurate up to means of 1e15,
+/// where k log(mean) - mean - log(k!) would subtract numbers near 3.5e16 whose
+/// doubles are 4 apart.
+inline double log_poisson_probability(std::int64_t k, double mean) {
+    if (k == 0) {
+        return -mean;
+    }
+    auto const kd = static_cast<double>(k);
+    double const half_log_2pi_k = std::fma(0.5, std::log(kd), kHalfLog2Pi);
+    return -poisson_deviance(kd, mean) - half_log_2pi_k - stirling_error(k);
+}
+
+// Knuth's method: the number of uniforms multiplied before the product falls
+// to exp(-mean) or below, less one.
+template <FullWordGenerator G>
+std::int64_t poisson_multiplication(G& g, double mean, Precision precision) {
+    double const threshold = std::exp(-mean);
+    std::int64_t count = 0;
+    double product = uniform(g, precision);
+    while (product > threshold) {
+        ++count;
+        product *= uniform(g, precision);
+    }
+    return count;
+}
+
+// Hörmann's PTRS, valid for mean >= 10; the constants are from the paper.
+template <FullWordGenerator G>
+std::int64_t poisson_ptrs(G& g, double mean, Precision precision) {
+    double const b = std::fma(2.53, std::sqrt(mean), 0.931);
+    double const a = std::fma(0.02483, b, -0.059);
+    double const log_inv_alpha = std::log(1.1239 + (1.1328 / (b - 3.4)));
+    double const v_r = 0.9277 - (3.6224 / (b - 2.0));
+    // Candidates above this are not integers a double holds exactly. Their
+    // probability is below 1e-300 for every allowed mean, so they are rejected
+    // rather than tested.
+    constexpr double kMaxCount = 9.0e15;
+
+    while (true) {
+        double const u = uniform(g, precision) - 0.5;
+        double const v = uniform(g, precision);
+        double const us = 0.5 - std::abs(u);
+        if (us == 0.0) {
+            continue;  // u = -0.5 maps to -infinity; skip the division by zero
+        }
+        double const candidate = std::floor(std::fma((2.0 * a / us) + b, u, mean + 0.43));
+        // Never NaN: us > 0, so every term above is finite.
+        if (candidate < 0.0 || candidate > kMaxCount) {
+            continue;
+        }
+        auto const k = static_cast<std::int64_t>(candidate);
+        if (us >= 0.07 && v <= v_r) {
+            return k;  // squeeze: accepted without a log
+        }
+        if (us < 0.013 && v > us) {
+            continue;
+        }
+        // log(v) is -inf for v = 0, which always accepts.
+        double const lhs = std::log(v) + log_inv_alpha - std::log((a / (us * us)) + b);
+        double const rhs = log_poisson_probability(k, mean);
+        if (lhs <= rhs) {
+            return k;
+        }
+    }
+}
+
+}  // namespace detail
+
+/// Poisson deviate with the given mean, drawn from the Poisson distribution
+/// itself rather than an approximation to it (such as a Gaussian at large
+/// means), for every mean in [0, kMaxPoissonMean]. Throws
+/// std::invalid_argument for a negative, non-finite or larger mean.
+///
+/// `g` is any generator whose words fill 32 or 64 bits (FullWordGenerator):
+/// PhiloxRng, std::mt19937, std::mt19937_64 and the like. The uniforms come
+/// from uniform(g, precision), so the same words give the same counts with
+/// every standard library.
+///
+/// Below a mean of 10 it multiplies uniforms until their product falls to
+/// exp(-mean), one draw per count plus one. From 10 on it uses Hörmann's
+/// transformed rejection with squeeze (PTRS; W. Hörmann, "The transformed
+/// rejection method for generating Poisson random variables", Insurance:
+/// Mathematics and Economics 12 (1993) 39), which takes about 2.5 draws
+/// whatever the mean. Both go through std::exp or std::log, so a different
+/// maths library could in principle return a neighbouring count, when a
+/// comparison falls within the last bit.
+template <FullWordGenerator G>
+[[nodiscard]] std::int64_t poisson(G& g, double mean, Precision precision = Precision::Bits32) {
+    if (std::isnan(mean) || mean < 0.0 || mean > kMaxPoissonMean) {
+        throw std::invalid_argument(
+            "SHiP::random::poisson: the mean must be finite and in [0, 1e15].");
+    }
+    if (mean == 0.0) {
+        return 0;
+    }
+    if (mean < 10.0) {
+        return detail::poisson_multiplication(g, mean, precision);
+    }
+    return detail::poisson_ptrs(g, mean, precision);
+}
+
+}  // namespace SHiP::random

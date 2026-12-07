@@ -67,23 +67,32 @@ across platforms.
 
 ## Draws from any generator
 
-The free functions in `SHiP/random/uniform.hpp` take any generator whose
-words fill 32 or 64 bits (the `SHiP::random::FullWordGenerator` concept):
-`PhiloxRng`, `std::mt19937`, `std::mt19937_64` and the like. They turn the
-words into numbers themselves, so unlike `std::generate_canonical` and the
-`<random>` distributions they give the same results with every standard
-library.
+The free functions in `SHiP/random/uniform.hpp` and `SHiP/random/poisson.hpp`
+take any generator whose words fill 32 or 64 bits (the
+`SHiP::random::FullWordGenerator` concept): `PhiloxRng`, `std::mt19937`,
+`std::mt19937_64` and the like. They turn the words into numbers themselves,
+so unlike `std::generate_canonical` and the `<random>` distributions they give
+the same results with every standard library.
 
 ```cpp
-#include <SHiP/random/uniform.hpp>
+#include <SHiP/random/poisson.hpp>
 
-double const u = SHiP::random::uniform(rng);    // [0, 1), 32 bits
-double const v = SHiP::random::uniform53(rng);  // [0, 1), 53 bits
+double const u = SHiP::random::uniform(rng);              // [0, 1), 32 bits
+double const v = SHiP::random::uniform53(rng);            // [0, 1), 53 bits
+std::int64_t const n = SHiP::random::poisson(rng, 42.5);  // mean
 ```
 
 For a `PhiloxRng`, `uniform(rng)` draws exactly what `rng.uniform()` would,
 and `uniform53(rng)` what `rng.uniform53()` would, as long as the 53-bit draws
 start on an even Philox word (see `uniform.hpp`).
+
+`poisson` draws the Poisson distribution itself, not an approximation, for
+every mean from 0 to 10¹⁵: below a mean of 10 it multiplies uniforms (one
+draw per count), from 10 on it uses Hörmann's transformed rejection (PTRS,
+about 2.5 draws whatever the mean), so it suits photon and photoelectron
+counts of any size. Like `gaussian`, it goes through `std::exp` and
+`std::log`, but it returns whole counts, which a last-bit difference between
+maths libraries changes only in the rare draw that lands on a boundary.
 
 ## Using it
 
