@@ -47,8 +47,7 @@ void check_philox() {
     PhiloxRng reference{7, 0xC0FFEE, 3};
     for (int i = 0; i < kDraws; ++i) {
         expect_equal("uniform(philox)", i, SHiP::random::uniform(free32), member32.uniform());
-        expect_equal("uniform53(philox)", i, SHiP::random::uniform53(free53),
-                     member53.uniform53());
+        expect_equal("uniform53(philox)", i, SHiP::random::uniform53(free53), member53.uniform53());
         expect_equal("uniform(philox, Bits53)", i,
                      SHiP::random::uniform(by_precision, Precision::Bits53), reference.uniform53());
     }

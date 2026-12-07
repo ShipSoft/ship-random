@@ -195,7 +195,7 @@ class PhiloxRng {
 /// The free uniform53(g) of uniform.hpp, for a PhiloxRng: rng.uniform53(), so
 /// that free and member calls draw the same numbers however they are
 /// interleaved. Being a better match than the template, it is also what
-/// uniform(rng, Precision::Bits53) draws.
+/// uniform(rng, Precision::Bits53) and poisson() draw.
 [[nodiscard]] inline double uniform53(PhiloxRng& rng) {
     return rng.uniform53();
 }

@@ -88,23 +88,44 @@ std::array<std::uint32_t, 4> const words =
 
 ## Draws from 32- and 64-bit-word generators
 
-The free functions in `SHiP/random/uniform.hpp` take any generator whose
-words fill 32 or 64 bits (the `SHiP::random::FullWordGenerator` concept):
-`PhiloxRng`, `std::mt19937`, `std::mt19937_64` and the like. They turn the
-words into numbers themselves, so unlike `std::generate_canonical` and the
+The free functions in `SHiP/random/uniform.hpp` and `SHiP/random/poisson.hpp`
+take generators whose words fill 32 or 64 bits (the
+`SHiP::random::FullWordGenerator` concept): `PhiloxRng`, `std::mt19937`,
+`std::mt19937_64` and the like. Engines with other ranges, such as
+`std::minstd_rand` or the `ranlux` engines, do not compile. The functions turn
+the words into numbers themselves, so unlike `std::generate_canonical` and the
 `<random>` distributions they give the same results with every standard
 library.
 
 ```cpp
-#include <SHiP/random/uniform.hpp>
+#include <SHiP/random/poisson.hpp>
 
-double const u = SHiP::random::uniform(rng);    // [0, 1), 32 bits
-double const v = SHiP::random::uniform53(rng);  // [0, 1), 53 bits
+double const u = SHiP::random::uniform(rng);              // [0, 1), 32 bits
+double const v = SHiP::random::uniform53(rng);            // [0, 1), 53 bits
+std::int64_t const n = SHiP::random::poisson(rng, 42.5);  // mean
 ```
 
 For a `PhiloxRng`, `uniform(rng)` draws exactly what `rng.uniform()` would,
 and `uniform53(rng)` what `rng.uniform53()` would, however the free and member
 calls are interleaved.
+
+`poisson` draws the Poisson distribution itself, not an approximation, for
+every mean from 0 to 10¹⁵, so it suits photon and photoelectron counts of any
+size. Below a mean of 10⁻⁴ it counts the arrivals of a Poisson process, from
+10⁻⁴ to 10 it multiplies uniforms (one draw per count), and from 10 on it uses
+Hörmann's transformed rejection (PTRS, about 2.5 draws whatever the mean).
+How exact it is depends only on the resolution of the uniforms: with the
+default 32-bit uniforms, no count within 4σ of the mean is off by more than
+5·10⁻⁶ of its probability, and with `Precision::Bits53` by more than 10⁻⁶,
+though counts beyond 4σ can be further off with 32-bit uniforms (P(0) is 0.8%
+too high at a mean of 25). To keep within those bounds it draws 53-bit uniforms
+from a mean of 10⁴ on whatever the precision asked for, since 32-bit ones would
+cover the counts of PTRS unevenly (by 40% at 3σ for a mean of 10¹⁵), and counts
+arrivals below 10⁻⁴, deciding whether there is one exactly, since multiplied
+32-bit uniforms would give too few non-zero counts (7% too few at 10⁻⁹, none
+below 2.3·10⁻¹⁰). Like `gaussian`, it goes through `std::exp` and `std::log`,
+but it returns whole counts, which a last-bit difference between maths
+libraries changes only in the rare draw that lands on a boundary.
 
 ## Using it
 
