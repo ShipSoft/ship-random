@@ -16,6 +16,11 @@ own copy of the same generator class. They now take it from here.
 It is header-only and depends only on
 [Random123](https://github.com/DEShawResearch/random123).
 
+## Documentation
+
+- User documentation is on the [ship-random page](https://shipsoft.github.io/Documentation/ship-random/) of the SHiP software documentation.
+- An [automatic class reference](https://shipsoft.github.io/ship-random/) is built using Doxygen from comments in the C++ code.
+
 ## `SHiP::random::PhiloxRng`
 
 A counter-based generator built on Random123's Philox 4x32. It has no shared
