@@ -54,6 +54,51 @@ so aarch64, x86-64 and `-march=native` builds round the same way. `gaussian`
 and the distributions built on it also go through `std::log` and `std::cos`,
 which can differ in the last bit between maths libraries.
 
+`PhiloxRng` also meets the standard `UniformRandomBitGenerator` requirements,
+so it can drive `std::shuffle`, `std::sample` or the `<random>` distributions:
+
+```cpp
+std::ranges::shuffle(hits, rng);
+std::poisson_distribution<int> n_photons{mean};
+int const n = n_photons(rng);
+```
+
+Each call to `rng()` returns the next raw 32-bit Philox word, the same word
+`uniform()` would have used. The words are reproducible, but the standard
+library chooses the algorithm that turns them into a shuffle or a Poisson
+deviate, so the results can differ between libstdc++ and libc++. Use the
+member draw methods, or the functions below, where the output has to match
+across platforms.
+
+## Draws from any generator
+
+The free functions in `SHiP/random/uniform.hpp` and `SHiP/random/poisson.hpp`
+take any generator whose words fill 32 or 64 bits (the
+`SHiP::random::FullWordGenerator` concept): `PhiloxRng`, `std::mt19937`,
+`std::mt19937_64` and the like. They turn the words into numbers themselves,
+so unlike `std::generate_canonical` and the `<random>` distributions they give
+the same results with every standard library.
+
+```cpp
+#include <SHiP/random/poisson.hpp>
+
+double const u = SHiP::random::uniform(rng);              // [0, 1), 32 bits
+double const v = SHiP::random::uniform53(rng);            // [0, 1), 53 bits
+std::int64_t const n = SHiP::random::poisson(rng, 42.5);  // mean
+```
+
+For a `PhiloxRng`, `uniform(rng)` draws exactly what `rng.uniform()` would,
+and `uniform53(rng)` what `rng.uniform53()` would, as long as the 53-bit draws
+start on an even Philox word (see `uniform.hpp`).
+
+`poisson` draws the Poisson distribution itself, not an approximation, for
+every mean from 0 to 10¹⁵: below a mean of 10 it multiplies uniforms (one
+draw per count), from 10 on it uses Hörmann's transformed rejection (PTRS,
+about 2.5 draws whatever the mean), so it suits photon and photoelectron
+counts of any size. Like `gaussian`, it goes through `std::exp` and
+`std::log`, but it returns whole counts, which a last-bit difference between
+maths libraries changes only in the rare draw that lands on a boundary.
+
 ## Using it
 
 With pixi or conda, add `ship-random` from
