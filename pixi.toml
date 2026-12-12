@@ -48,7 +48,7 @@ cmake -S . -B build -G Ninja \
 build = { cmd = "cmake --build build -j", depends-on = ["configure"] }
 install = { cmd = "cmake --install build", depends-on = ["build"] }
 test = { cmd = "ctest --test-dir build --output-on-failure", depends-on = ["build"] }
-clean = "rm -rf build"
+clean = "rm -rf build build-coverage coverage"
 
 # Static analysis, mirroring ShipSoft/.github's clang-tidy.yml: `clang-tidy`
 # reports the whole tree. -source-filter is a Python regex (run-clang-tidy is
@@ -90,6 +90,53 @@ for h in pre-commit commit-msg; do
 done
 '''
 
+# Test coverage: an instrumented Debug build in build-coverage/, the tests run
+# on it, then a gcovr report in coverage/. `pixi run -e coverage
+# coverage-report` does all of it; CI uploads coverage/coverage.xml to Codecov
+# through ShipSoft/.github's pixi-coverage.yml.
+# -fprofile-update=atomic keeps the counters exact when the code runs on
+# several threads.
+[feature.coverage.dependencies]
+gcovr = ">=8"
+
+[feature.coverage.tasks]
+coverage-configure = { cmd = """
+cmake -S . -B build-coverage -G Ninja \
+    -DCMAKE_BUILD_TYPE=Debug \
+    -DCMAKE_CXX_FLAGS="--coverage -fprofile-update=atomic" \
+    -DCMAKE_EXE_LINKER_FLAGS=--coverage \
+    -DCMAKE_SHARED_LINKER_FLAGS=--coverage \
+    -DCMAKE_MODULE_LINKER_FLAGS=--coverage \
+    -DCMAKE_INSTALL_PREFIX=$CONDA_PREFIX \
+    -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_PREFIX_PATH=$CONDA_PREFIX \
+    -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
+""" }
+coverage-build = { cmd = "cmake --build build-coverage -j", depends-on = ["coverage-configure"] }
+# Counters from an earlier run are removed first so each report covers one run.
+coverage-test = { cmd = """
+find build-coverage -name '*.gcda' -delete \
+  && ctest --test-dir build-coverage --output-on-failure
+""", depends-on = ["coverage-build"] }
+# Only these directories count towards the report: include/.
+# The tests, the pixi env, and throw and unreachable branches are left out;
+# with exceptions on, GCC adds a branch for every call that can throw.
+coverage-report = { cmd = """
+mkdir -p coverage/html \
+  && gcovr --root . --object-directory build-coverage \
+    --gcov-executable gcov \
+    --filter 'include/' \
+    --exclude-throw-branches --exclude-unreachable-branches \
+    -j $(nproc) \
+    --cobertura coverage/coverage.xml \
+    --json-summary-pretty --json-summary coverage/summary.json \
+    --markdown-summary coverage/summary.md \
+    --html-details coverage/html/index.html \
+    --print-summary \
+    build-coverage
+""", depends-on = ["coverage-test"] }
+
 [environments]
 default = { solve-group = "default" }
+coverage = { features = ["coverage"], solve-group = "default" }
 lint = { features = ["lint"], solve-group = "lint" }
