@@ -283,7 +283,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-2.8.0-pyh5ded981_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - conda: https://prefix.dev/ship-experiment/stable/noarch/random123-1.14.0-h4616a5c_1.conda
-      - pypi: https://files.pythonhosted.org/packages/65/6a/278112b2d82169bfe6bd2bac025deb917d7c83f890d71509c988fedd9a01/gersemi-0.29.2.tar.gz
+      - pypi: https://files.pythonhosted.org/packages/9e/b6/e8b3e418b7aad6fb4a44d3dd106b81483ee52581730dcf69f3f703af7bd9/gersemi-0.30.0-cp315-cp315-manylinux_2_28_x86_64.whl
       linux-aarch64:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/binutils-2.46.1-default_hf1166c9_103.conda
@@ -404,7 +404,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-2.8.0-pyh5ded981_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - conda: https://prefix.dev/ship-experiment/stable/noarch/random123-1.14.0-h4616a5c_1.conda
-      - pypi: https://files.pythonhosted.org/packages/65/6a/278112b2d82169bfe6bd2bac025deb917d7c83f890d71509c988fedd9a01/gersemi-0.29.2.tar.gz
+      - pypi: https://files.pythonhosted.org/packages/4b/57/32ed85688ea2de4fe268190915368ba46f04a1316c3e3563793fb84b669f/gersemi-0.30.0-cp315-cp315-manylinux_2_28_aarch64.whl
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   build_number: 20
@@ -1430,7 +1430,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/pyyaml?source=compressed-mapping
+  - pkg:pypi/pyyaml?source=hash-mapping
   run_exports: {}
   size: 226096
   timestamp: 1793655133957
@@ -3320,10 +3320,17 @@ packages:
   run_exports: {}
   size: 44148
   timestamp: 1781443807524
-- pypi: https://files.pythonhosted.org/packages/65/6a/278112b2d82169bfe6bd2bac025deb917d7c83f890d71509c988fedd9a01/gersemi-0.29.2.tar.gz
+- pypi: https://files.pythonhosted.org/packages/4b/57/32ed85688ea2de4fe268190915368ba46f04a1316c3e3563793fb84b669f/gersemi-0.30.0-cp315-cp315-manylinux_2_28_aarch64.whl
   name: gersemi
-  version: 0.29.2
-  sha256: 3acab643bec6c8174fb90ece56d76a8381847f77873a1a6ae3211f5b40472c25
+  version: 0.30.0
+  sha256: 94d570ba9091b411ca8f182daaf7e0fbf2d656c5785dbeeb8c2cfcb08fc3aa30
   requires_dist:
   - pyyaml>=5,<7
-  requires_python: '>=3.8'
+  requires_python: '>=3.9'
+- pypi: https://files.pythonhosted.org/packages/9e/b6/e8b3e418b7aad6fb4a44d3dd106b81483ee52581730dcf69f3f703af7bd9/gersemi-0.30.0-cp315-cp315-manylinux_2_28_x86_64.whl
+  name: gersemi
+  version: 0.30.0
+  sha256: e5be2f6ee3dea29ab4f881dc2688e2217aade8e8e8809011e357eb814ab04548
+  requires_dist:
+  - pyyaml>=5,<7
+  requires_python: '>=3.9'
