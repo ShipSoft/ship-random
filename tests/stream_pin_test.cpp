@@ -50,7 +50,8 @@ using SHiP::random::GammaWH53;
 using SHiP::random::Gaussian;
 using SHiP::random::Gaussian53;
 using SHiP::random::PhiloxRng;
-using SHiP::random::poisson;
+using SHiP::random::Poisson;
+using SHiP::random::Poisson53;
 using SHiP::random::Precision;
 using SHiP::random::Stream;
 using SHiP::random::Uniform;
@@ -242,6 +243,9 @@ std::array<Distribution, 12> measure_all() {
     GammaWH53 const gam53{10.0, 1.0};
     BetaApprox const bet1{2.0, 5.0};
     BetaApprox53 const bet53{8.0, 3.0};
+    Poisson const pois1{3.7};
+    Poisson const pois2{250.0};
+    Poisson53 const pois53{4e4};
 
     auto const count = [](std::int64_t k) { return static_cast<double>(k); };
     std::uint64_t gp32_idx = 0;
@@ -257,9 +261,9 @@ std::array<Distribution, 12> measure_all() {
         measure("BetaApprox 2,5", [&] { return bet1(ba); }),
         measure("BetaApprox 8,3 Bits53", [&] { return bet53(bb); }),
         // Both algorithms: multiplying uniforms below a mean of 10, PTRS above.
-        measure("Poisson 3.7", [&] { return count(poisson(pa, 3.7)); }),
-        measure("Poisson 250", [&] { return count(poisson(pb, 250.0)); }),
-        measure("Poisson 4e4 Bits53", [&] { return count(poisson(pc, 4e4, Precision::Bits53)); }),
+        measure("Poisson 3.7", [&] { return count(pois1(pa)); }),
+        measure("Poisson 250", [&] { return count(pois2(pb)); }),
+        measure("Poisson 4e4 Bits53", [&] { return count(pois53(pc)); }),
     };
 }
 

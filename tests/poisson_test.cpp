@@ -366,6 +366,49 @@ void check_bits53_switch() {
     expect(!same(below), std::format("mean {}: Bits32 draws other counts than Bits53", below));
 }
 
+void check_poisson_object() {
+    // Immutable Poisson<P> distribution object: create() factory, bit-identity
+    // with poisson(), views::samples, and fill().
+    using SHiP::random::DistributionError;
+    using SHiP::random::Poisson;
+    using SHiP::random::Poisson53;
+    using SHiP::random::Stream;
+
+    auto const bad_neg = Poisson<>::create(-0.5);
+    expect(!bad_neg && bad_neg.error() == DistributionError::InvalidMean,
+           "Poisson::create(-0.5) returns InvalidMean");
+    auto const bad_nan = Poisson<>::create(std::numeric_limits<double>::quiet_NaN());
+    expect(!bad_nan && bad_nan.error() == DistributionError::InvalidMean,
+           "Poisson::create(NaN) returns InvalidMean");
+    auto const bad_big = Poisson53::create(2.0 * kMaxPoissonMean);
+    expect(!bad_big && bad_big.error() == DistributionError::InvalidMean,
+           "Poisson53::create(>max) returns InvalidMean");
+
+    auto const ok = Poisson<>::create(42.5);
+    expect(ok.has_value() && ok->mean() == 42.5, "Poisson::create(42.5) succeeds");
+
+    for (double const mean : {0.0, 3.7, 250.0}) {
+        PhiloxRng a{99, 0x50495353, 1};
+        PhiloxRng b{99, 0x50495353, 1};
+        Poisson const dist{mean};
+        for (int i = 0; i < 200; ++i) {
+            expect(dist(a) == poisson(b, mean), "Poisson(rng) matches poisson(rng, mean)");
+        }
+        PhiloxRng c{99, 0x50495353, 2};
+        PhiloxRng d{99, 0x50495353, 2};
+        Poisson53 const dist53{mean};
+        for (int i = 0; i < 200; ++i) {
+            expect(dist53(c) == poisson(d, mean, Precision::Bits53),
+                   "Poisson53(rng) matches poisson(rng, mean, Bits53)");
+        }
+    }
+
+    Stream const s{2026, 0x50495353, 42};
+    Poisson const pdist{25.0};
+    PhiloxRng cursor{s};
+    expect(pdist.from(s) == pdist(cursor), "Poisson::from(stream) matches cursor");
+}
+
 // The generators drawn from: PhiloxRng, and two standard engines that any
 // standard library implements the same way, with 32-bit and 64-bit words.
 enum class Engine : std::uint8_t { Philox, Mt19937, Mt19937_64 };
@@ -618,6 +661,7 @@ int main() {
     }
     check_counts_near_3_sigma();
     check_bits53_switch();
+    check_poisson_object();
 
     // Means on both sides of each switch, up to photon counts of a million,
     // and on to the largest mean; then the standard engines. From 1e4 on,
