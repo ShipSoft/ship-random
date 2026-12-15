@@ -6,6 +6,8 @@ SPDX-License-Identifier: LGPL-3.0-or-later
 
 # ship-random
 
+[![codecov](https://codecov.io/gh/ShipSoft/ship-random/graph/badge.svg)](https://codecov.io/gh/ShipSoft/ship-random)
+
 Random number helpers shared by the SHiP software: the simulation
 ([aegir](https://github.com/ShipSoft/aegir) and
 [aegir-genie](https://github.com/ShipSoft/aegir-genie)), digitisation
