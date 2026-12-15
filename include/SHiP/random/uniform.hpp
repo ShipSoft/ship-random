@@ -91,12 +91,6 @@ template <FullWordGenerator G>
 
 /// Uniform in [0, 1) with full double resolution: the top 53 bits of one 64-bit
 /// word, or of two consecutive 32-bit words, the first one high.
-///
-/// For a PhiloxRng the overload in philox_rng.hpp is chosen instead. It returns
-/// rng.uniform53(), which skips the last word of Philox's four-word block
-/// rather than straddle two blocks. This function cannot see the block, so
-/// without the overload, free and member calls interleaved on one generator
-/// could draw different numbers.
 template <FullWordGenerator G>
 [[nodiscard]] double uniform53(G& g) noexcept(noexcept(g())) {
     if constexpr (detail::kWords32<G>) {
