@@ -26,10 +26,7 @@
 // with any floating-point contraction flags, because ranged multiply-adds are
 // written as std::fma.
 
-#include <SHiP/random/distributions.hpp>
-#include <SHiP/random/philox_rng.hpp>
-#include <SHiP/random/poisson.hpp>
-#include <SHiP/random/stream.hpp>
+#include <SHiP/random/random.hpp>
 #include <array>
 #include <bit>
 #include <cmath>

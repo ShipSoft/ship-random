@@ -17,6 +17,7 @@
 
 #include <SHiP/random/philox_rng.hpp>
 #include <SHiP/random/poisson.hpp>
+#include <SHiP/random/views.hpp>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -405,6 +406,14 @@ void check_poisson_object() {
 
     Stream const s{2026, 0x50495353, 42};
     Poisson const pdist{25.0};
+    constexpr std::size_t kCount = 64;
+    std::vector<std::int64_t> filled(kCount);
+    SHiP::random::fill(filled, s, pdist);
+    auto const view = SHiP::random::views::samples(s, pdist, kCount);
+    for (std::size_t i = 0; i < kCount; ++i) {
+        expect(filled[i] == view[static_cast<std::ptrdiff_t>(i)],
+               "fill(Poisson) matches views::samples(Poisson)");
+    }
     PhiloxRng cursor{s};
     expect(pdist.from(s) == pdist(cursor), "Poisson::from(stream) matches cursor");
 }

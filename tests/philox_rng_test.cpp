@@ -13,10 +13,7 @@
 
 #include <type_traits>
 
-#include <SHiP/random/distributions.hpp>
-#include <SHiP/random/philox_rng.hpp>
-#include <SHiP/random/stream.hpp>
-#include <SHiP/random/uniform.hpp>
+#include <SHiP/random/random.hpp>
 #include <algorithm>
 #include <array>
 #include <cmath>
