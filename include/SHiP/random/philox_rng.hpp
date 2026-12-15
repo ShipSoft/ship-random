@@ -24,6 +24,8 @@
 #pragma once
 
 #include <SHiP/random/precision.hpp>
+#include <SHiP/random/stream.hpp>
+#include <SHiP/random/uniform.hpp>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -33,17 +35,6 @@
 #include <stdexcept>
 
 namespace SHiP::random {
-
-/// One block of Philox 4x32-10 (Random123's Philox4x32 with its default 10
-/// rounds): maps a 128-bit counter and a 64-bit key to 128 random bits. Gives
-/// the same words as r123::Philox4x32{}(ctr, key), so code that called
-/// Random123 directly can switch to this without changing its output.
-/// PhiloxRng draws from the same function.
-///
-/// It is not called philox4x32 because Random123 defines a function-like
-/// macro of that name, which would break any file that includes both.
-std::array<std::uint32_t, 4> philox_block(std::array<std::uint32_t, 4> const& ctr,
-                                          std::array<std::uint32_t, 2> const& key);
 
 // Every multiply-add below is written as std::fma. Left as a * b + c, the
 // compiler may or may not fuse it depending on the target and flags (aarch64
