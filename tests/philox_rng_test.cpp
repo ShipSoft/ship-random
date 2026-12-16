@@ -28,7 +28,7 @@ static_assert(std::uniform_random_bit_generator<SHiP::random::PhiloxRng>);
 int check(char const* name, std::span<double const> expected, std::invocable auto draw,
           double rel_tol = 0.0) {
     int failures = 0;
-    for (auto const [i, want] : std::views::enumerate(expected)) {
+    for (auto const [i, want] : std::views::zip(std::views::iota(0uz), expected)) {
         double const got = draw();
         if (std::abs(got - want) > rel_tol * std::abs(want)) {
             std::println("{}[{}]: got {:a}, expected {:a}", name, i, got, want);
@@ -41,7 +41,7 @@ int check(char const* name, std::span<double const> expected, std::invocable aut
 int check_words(char const* name, std::span<std::uint32_t const> expected,
                 std::invocable auto draw) {
     int failures = 0;
-    for (auto const [i, want] : std::views::enumerate(expected)) {
+    for (auto const [i, want] : std::views::zip(std::views::iota(0uz), expected)) {
         std::uint32_t const got = draw();
         if (got != want) {
             std::println("{}[{}]: got {:#010x}, expected {:#010x}", name, i, got, want);
