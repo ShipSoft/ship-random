@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include <Random123/philox.h>
-#include <SHiP/random/philox_rng.hpp>
+#include <SHiP/random/stream.hpp>
 #include <array>
 #include <cstdint>
 
@@ -13,8 +13,7 @@ namespace SHiP::random {
 // its default would change every simulated, digitised and reconstructed event.
 static_assert(r123::Philox4x32::rounds == 10);
 
-std::array<std::uint32_t, 4> philox_block(std::array<std::uint32_t, 4> const& ctr,
-                                          std::array<std::uint32_t, 2> const& key) {
+Block philox_block(Counter const& ctr, Key const& key) noexcept {
     r123::Philox4x32::ctr_type const c{{ctr[0], ctr[1], ctr[2], ctr[3]}};
     r123::Philox4x32::key_type const k{{key[0], key[1]}};
     auto const out = r123::Philox4x32{}(c, k);
