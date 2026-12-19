@@ -107,7 +107,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/clang-scan-deps-23.1.7-default_heb20de4_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/clang-tools-23.1.7-default_h378db11_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/clang_impl_linux-aarch64-23.1.7-default_haafbd01_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cmake-4.5.1-h22eea1b_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cmake-4.5.2-h22eea1b_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/compiler-rt-23.1.7-h8af1aa0_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/compiler-rt23-23.1.7-hde6636f_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/conda-gcc-specs-15.3.0-hbdd0822_8.conda
@@ -257,7 +257,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/clang-scan-deps-23.1.7-default_heb20de4_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/clang-tools-23.1.7-default_h378db11_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/clang_impl_linux-aarch64-23.1.7-default_haafbd01_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cmake-4.5.1-h22eea1b_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cmake-4.5.2-h22eea1b_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/compiler-rt-23.1.7-h8af1aa0_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/compiler-rt23-23.1.7-hde6636f_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/conda-gcc-specs-15.3.0-hbdd0822_8.conda
@@ -456,7 +456,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/clang-scan-deps-23.1.7-default_heb20de4_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/clang-tools-23.1.7-default_h378db11_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/clang_impl_linux-aarch64-23.1.7-default_haafbd01_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cmake-4.5.1-h22eea1b_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cmake-4.5.2-h22eea1b_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/commitizen-4.20.1-py315ha1274e1_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/compiler-rt-23.1.7-h8af1aa0_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/compiler-rt23-23.1.7-hde6636f_1.conda
@@ -1617,6 +1617,7 @@ packages:
   - yaml >=0.2.7,<0.3.0a0
   - python_abi 3.15.* *_cp315
   license: MIT
+  license_family: MIT
   purls:
   - pkg:pypi/pyyaml?source=compressed-mapping
   run_exports: {}
@@ -1947,27 +1948,27 @@ packages:
   run_exports: {}
   size: 33448
   timestamp: 1796259978272
-- conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cmake-4.5.1-h22eea1b_1.conda
-  sha256: 66d11b6166739ad87a86151cb7b96b10a6ba75464829388d30e02e63f4d4b2ad
-  md5: c7701f90d5114035aa81cdf1b75688a7
+- conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cmake-4.5.2-h22eea1b_0.conda
+  sha256: c6b338877648498062f0f7b6f89fab43779df85c2e49b9f0d8394fe97273d1f5
+  md5: 4c6665cf060d054e6b9a48822ac541a0
   depends:
-  - libstdcxx >=15
   - libgcc >=15
-  - libzlib >=1.3.2,<2.0a0
-  - liblzma >=5.8.3,<6.0a0
-  - bzip2 >=1.0.8,<2.0a0
-  - libexpat >=2.11.0,<3.0a0
+  - libstdcxx >=15
+  - liblzma >=5.8.5,<6.0a0
   - ncurses >=6.6,<7.0a0
-  - zstd >=1.6.0,<1.7.0a0
-  - libcurl >=8.23.0,<9.0a0
-  - rhash >=1.4.6,<2.0a0
   - libuv >=1.52.1,<2.0a0
+  - libcurl >=8.24.0,<9.0a0
+  - bzip2 >=1.0.8,<2.0a0
+  - zstd >=1.6.0,<1.7.0a0
+  - rhash >=1.4.6,<2.0a0
+  - libexpat >=2.11.0,<3.0a0
+  - libzlib >=1.3.2,<2.0a0
   license: BSD-3-Clause
   license_family: BSD
   purls: []
   run_exports: {}
-  size: 26648304
-  timestamp: 1795676809378
+  size: 26643474
+  timestamp: 1797628833582
 - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/commitizen-4.20.1-py315ha1274e1_0.conda
   sha256: 835addb05dbe42aac0acccf19f6dcc2ce03a55aa9e58b750ff3baf9b250d1812
   md5: 50fe3c5aa2edb1ac6a7c9801e3691f7d
@@ -2708,6 +2709,7 @@ packages:
   - yaml >=0.2.7,<0.3.0a0
   - python_abi 3.15.* *_cp315
   license: MIT
+  license_family: MIT
   purls:
   - pkg:pypi/pyyaml?source=hash-mapping
   run_exports: {}
@@ -3112,6 +3114,7 @@ packages:
   - lazy-importer >=0.1
   - python
   license: Apache-2.0
+  license_family: APACHE
   purls:
   - pkg:pypi/importlib-metadata?source=compressed-mapping
   run_exports: {}
@@ -3177,6 +3180,7 @@ packages:
   - python >=3.11
   - python
   license: Apache-2.0
+  license_family: APACHE
   purls:
   - pkg:pypi/lazy-importer?source=hash-mapping
   run_exports: {}
