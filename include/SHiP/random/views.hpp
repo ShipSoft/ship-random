@@ -6,10 +6,16 @@
 /// @brief Lazy C++23 random-access views and block-at-a-time bulk `fill()`.
 ///
 /// Every view in `SHiP::random::views` is an immutable, `const`-safe C++23
-/// `random_access_range` and `borrowed_range` (with `iterator_category =
-/// std::input_iterator_tag` because iterators return prvalues). Bounded
-/// overloads (passing a count `n`) are additionally `sized_range` and
-/// `common_range`. For multi-threaded parallelism, distribute child streams
+/// `random_access_range` whose iterators return prvalues. Bounded overloads
+/// (passing a count `n`) are additionally `sized_range` and `common_range`.
+///
+/// `views::words`, `views::uniforms`, `views::uniforms53`, and `views::samples`
+/// of a `BlockDistribution` are also `borrowed_range`s, and evaluate each Philox
+/// block once when iterated in order. `views::blocks`, `views::split`, and
+/// `views::samples` of any other distribution are `std::views::iota` piped into
+/// `std::views::transform`, so their iterators must not outlive the view.
+///
+/// For multi-threaded parallelism, distribute child streams
 /// with `views::split()` and call `fill()`, or index `view[i]` / iterate
 /// thread-local iterator chunks concurrently.
 ///
@@ -60,7 +66,7 @@ struct RawWord {
     }
 };
 
-/// Internal zero-`std::fma` canonical `[0, 1)` `BlockDistribution` used by
+/// Internal canonical `[0, 1)` `BlockDistribution` used by
 /// `views::uniforms` and `views::uniforms53`.
 template <Precision P>
 struct UnitUniform {
@@ -84,130 +90,54 @@ struct UnitUniform {
     }
 };
 
-/// Pure stateless random-access view mapping index `i` via `fn_(i)`.
-template <typename Fn, bool Bounded>
-class IndexedView : public std::ranges::view_interface<IndexedView<Fn, Bounded>> {
+/// Lightweight copyable/default-initialisable box (mirrors C++23's
+/// exposition-only `copyable-box`) so that `BlockSampleView` iterators stay
+/// `std::random_access_iterator`s for distributions that cannot be default
+/// constructed or assigned.
+template <std::copy_constructible T>
+class CopyableBox {
    public:
-    using value_type = std::remove_cvref_t<std::invoke_result_t<Fn const&, std::uint64_t>>;
+    constexpr CopyableBox() noexcept = default;
+    constexpr explicit CopyableBox(T value) noexcept(std::is_nothrow_move_constructible_v<T>)
+        : value_{std::move(value)} {}
+    constexpr CopyableBox(CopyableBox const&) = default;
+    constexpr CopyableBox(CopyableBox&&) noexcept(std::is_nothrow_move_constructible_v<T>) =
+        default;
 
-    class Iterator {
-       public:
-        using iterator_concept = std::random_access_iterator_tag;
-        using iterator_category = std::input_iterator_tag;
-        using value_type = IndexedView::value_type;
-        using difference_type = std::ptrdiff_t;
-
-        constexpr Iterator() = default;
-        constexpr Iterator(Fn fn,
-                           std::uint64_t index) noexcept(std::is_nothrow_move_constructible_v<Fn>)
-            : fn_{std::move(fn)}, index_{index} {}
-
-        [[nodiscard]] constexpr value_type operator*() const
-            noexcept(noexcept(std::declval<Fn const&>()(std::uint64_t{}))) {
-            return fn_(index_);
+    constexpr CopyableBox& operator=(CopyableBox const& other) {
+        if (this != &other) {
+            if (other.value_.has_value()) {
+                value_.emplace(*other.value_);
+            } else {
+                value_.reset();
+            }
         }
-
-        [[nodiscard]] constexpr value_type operator[](difference_type n) const
-            noexcept(noexcept(std::declval<Fn const&>()(std::uint64_t{}))) {
-            return fn_(static_cast<std::uint64_t>(static_cast<difference_type>(index_) + n));
-        }
-
-        constexpr Iterator& operator++() noexcept {
-            ++index_;
-            return *this;
-        }
-        constexpr Iterator operator++(int) noexcept(std::is_nothrow_copy_constructible_v<Fn>) {
-            Iterator copy = *this;
-            ++(*this);
-            return copy;
-        }
-        constexpr Iterator& operator--() noexcept {
-            --index_;
-            return *this;
-        }
-        constexpr Iterator operator--(int) noexcept(std::is_nothrow_copy_constructible_v<Fn>) {
-            Iterator copy = *this;
-            --(*this);
-            return copy;
-        }
-        constexpr Iterator& operator+=(difference_type n) noexcept {
-            index_ = static_cast<std::uint64_t>(static_cast<difference_type>(index_) + n);
-            return *this;
-        }
-        constexpr Iterator& operator-=(difference_type n) noexcept { return *this += -n; }
-
-        [[nodiscard]] friend constexpr Iterator operator+(Iterator it, difference_type n) noexcept(
-            std::is_nothrow_copy_constructible_v<Fn>) {
-            it += n;
-            return it;
-        }
-        [[nodiscard]] friend constexpr Iterator operator+(difference_type n, Iterator it) noexcept(
-            std::is_nothrow_copy_constructible_v<Fn>) {
-            it += n;
-            return it;
-        }
-        [[nodiscard]] friend constexpr Iterator operator-(Iterator it, difference_type n) noexcept(
-            std::is_nothrow_copy_constructible_v<Fn>) {
-            it -= n;
-            return it;
-        }
-        [[nodiscard]] friend constexpr difference_type operator-(Iterator const& lhs,
-                                                                 Iterator const& rhs) noexcept {
-            return static_cast<difference_type>(lhs.index_) -
-                   static_cast<difference_type>(rhs.index_);
-        }
-        [[nodiscard]] friend constexpr bool operator==(Iterator const& lhs,
-                                                       Iterator const& rhs) noexcept {
-            return lhs.index_ == rhs.index_;
-        }
-        [[nodiscard]] friend constexpr auto operator<=>(Iterator const& lhs,
-                                                        Iterator const& rhs) noexcept {
-            return lhs.index_ <=> rhs.index_;
-        }
-
-       private:
-        Fn fn_{};
-        std::uint64_t index_ = 0ULL;
-    };
-
-    constexpr IndexedView() = default;
-
-    constexpr explicit IndexedView(Fn fn) noexcept(std::is_nothrow_move_constructible_v<Fn>)
-        requires(!Bounded)
-        : fn_{std::move(fn)} {}
-
-    constexpr IndexedView(Fn fn,
-                          std::uint64_t count) noexcept(std::is_nothrow_move_constructible_v<Fn>)
-        requires Bounded
-        : fn_{std::move(fn)}, count_{count} {}
-
-    [[nodiscard]] constexpr Iterator begin() const
-        noexcept(std::is_nothrow_copy_constructible_v<Fn>) {
-        return Iterator{fn_, 0ULL};
+        return *this;
     }
 
-    [[nodiscard]] constexpr auto end() const noexcept(std::is_nothrow_copy_constructible_v<Fn>) {
-        if constexpr (Bounded) {
-            return Iterator{fn_, count_};
-        } else {
-            return std::unreachable_sentinel;
+    constexpr CopyableBox& operator=(CopyableBox&& other) noexcept(
+        std::is_nothrow_move_constructible_v<T>) {
+        if (this != &other) {
+            if (other.value_.has_value()) {
+                value_.emplace(std::move(*other.value_));
+            } else {
+                value_.reset();
+            }
         }
+        return *this;
     }
 
-    [[nodiscard]] constexpr std::uint64_t size() const noexcept
-        requires Bounded
-    {
-        return count_;
-    }
+    ~CopyableBox() = default;
 
-    [[nodiscard]] constexpr value_type operator[](std::ptrdiff_t index) const
-        noexcept(noexcept(std::declval<Fn const&>()(std::uint64_t{}))) {
-        return fn_(static_cast<std::uint64_t>(index));
+    [[nodiscard]] constexpr T const& operator*() const {
+        if (!value_.has_value()) {
+            throw std::bad_optional_access{};
+        }
+        return *value_;
     }
 
    private:
-    Fn fn_{};
-    std::uint64_t count_ = 0ULL;
+    std::optional<T> value_{};
 };
 
 /// Block-caching random-access view for `BlockDistribution` (`RawWord`,
@@ -218,12 +148,14 @@ class IndexedView : public std::ranges::view_interface<IndexedView<Fn, Bounded>>
 /// movement (`begin()`, `++`, `--`, `+=`, `-=`), so `operator*() const` is
 /// branchless and `mutable`-free and sequential/chunked traversal invokes
 /// Philox only once per `block_size` elements. Direct indexing `view[i]`
-/// evaluates `dist_.at(stream_, i)` in O(1) without constructing an iterator.
+/// evaluates the distribution's `at(stream, i)` in O(1) without constructing an iterator.
 template <BlockDistribution Dist, bool Bounded>
 class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist, Bounded>> {
    public:
     using value_type = Dist::result_type;
     static constexpr std::size_t kBlock = Dist::block_size;
+    /// Number of elements in one stream (2^32 blocks).
+    static constexpr std::uint64_t kDomainEnd = (1ULL << 32U) * kBlock;
 
     class Iterator {
        public:
@@ -232,9 +164,9 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
         using value_type = Dist::result_type;
         using difference_type = std::ptrdiff_t;
 
-        constexpr Iterator() noexcept(std::is_nothrow_default_constructible_v<Dist>) = default;
+        constexpr Iterator() noexcept = default;
 
-        Iterator(PhiloxStream stream, Dist dist, std::uint64_t index,
+        Iterator(PhiloxStream stream, CopyableBox<Dist> dist, std::uint64_t index,
                  std::uint64_t limit) noexcept(std::is_nothrow_move_constructible_v<Dist>)
             : stream_{stream}, dist_{std::move(dist)}, index_{index}, limit_{limit} {
             sync_cache();
@@ -252,7 +184,7 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
                 return std::span<value_type const, kBlock>{
                     cache_}[static_cast<std::size_t>(target % kBlock)];
             }
-            return dist_.at(stream_, target);
+            return (*dist_).at(stream_, target);
         }
 
         Iterator& operator++() noexcept {
@@ -315,21 +247,23 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
 
        private:
         void sync_cache() noexcept {
-            if (index_ >= limit_) {
+            // One past the last block of the stream is a valid position, but
+            // there is no block there to evaluate.
+            if (index_ >= limit_ || index_ == kDomainEnd) {
                 has_cache_ = false;
                 return;
             }
             assert((index_ / kBlock) <= 0xFFFFFFFFULL);
             auto const blk = static_cast<std::uint32_t>(index_ / kBlock);
             if (!has_cache_ || blk != cached_block_) {
-                cache_ = dist_.eval_block(stream_.block(blk));
+                cache_ = (*dist_).eval_block(stream_.block(blk));
                 cached_block_ = blk;
                 has_cache_ = true;
             }
         }
 
         PhiloxStream stream_{0U};
-        Dist dist_{};
+        CopyableBox<Dist> dist_{};
         std::array<value_type, kBlock> cache_{};
         std::uint64_t index_ = 0ULL;
         std::uint64_t limit_ = std::numeric_limits<std::uint64_t>::max();
@@ -337,7 +271,7 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
         bool has_cache_ = false;
     };
 
-    constexpr BlockSampleView() noexcept(std::is_nothrow_default_constructible_v<Dist>) = default;
+    constexpr BlockSampleView() noexcept = default;
 
     constexpr BlockSampleView(PhiloxStream stream,
                               Dist dist) noexcept(std::is_nothrow_move_constructible_v<Dist>)
@@ -369,12 +303,12 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
     }
 
     [[nodiscard]] value_type operator[](std::ptrdiff_t index) const noexcept {
-        return dist_.at(stream_, static_cast<std::uint64_t>(index));
+        return (*dist_).at(stream_, static_cast<std::uint64_t>(index));
     }
 
    private:
     PhiloxStream stream_{0U};
-    Dist dist_{};
+    CopyableBox<Dist> dist_{};
     std::uint64_t count_ = 0ULL;
 };
 
@@ -395,66 +329,28 @@ struct SplitFn {
     }
 };
 
-/// Lightweight copyable/default-initialisable box (mirrors C++23's
-/// exposition-only `copyable-box`) so non-default-constructible distributions
-/// (`GammaWH`, `BetaApprox`, `Poisson`) and capturing lambdas still yield
-/// `std::random_access_iterator`s.
-template <std::copy_constructible T>
-class CopyableBox {
-   public:
-    constexpr CopyableBox() noexcept = default;
-    constexpr explicit CopyableBox(T value) noexcept(std::is_nothrow_move_constructible_v<T>)
-        : value_{std::move(value)} {}
-    constexpr CopyableBox(CopyableBox const&) = default;
-    constexpr CopyableBox(CopyableBox&&) noexcept(std::is_nothrow_move_constructible_v<T>) =
-        default;
-
-    constexpr CopyableBox& operator=(CopyableBox const& other) {
-        if (this != &other) {
-            if (other.value_.has_value()) {
-                value_.emplace(*other.value_);
-            } else {
-                value_.reset();
-            }
-        }
-        return *this;
-    }
-
-    constexpr CopyableBox& operator=(CopyableBox&& other) noexcept(
-        std::is_nothrow_move_constructible_v<T>) {
-        if (this != &other) {
-            if (other.value_.has_value()) {
-                value_.emplace(std::move(*other.value_));
-            } else {
-                value_.reset();
-            }
-        }
-        return *this;
-    }
-
-    ~CopyableBox() = default;
-
-    [[nodiscard]] constexpr T const& operator*() const {
-        if (!value_.has_value()) {
-            throw std::bad_optional_access{};
-        }
-        return *value_;
-    }
-
-   private:
-    std::optional<T> value_{};
-};
-
 template <StreamDistribution Dist>
 struct ChildSampleFn {
     PhiloxStream base{0U};
-    CopyableBox<Dist> dist{};
+    Dist dist;
 
     [[nodiscard]] decltype(auto) operator()(std::uint64_t index) const {
         PhiloxRng rng{base.with_substream(index)};
-        return (*dist)(rng);
+        return dist(rng);
     }
 };
+
+/// Unbounded lazy view of `fn(0), fn(1), ...`.
+template <typename Fn>
+[[nodiscard]] constexpr auto indexed(Fn fn) {
+    return std::views::iota(std::uint64_t{0}) | std::views::transform(std::move(fn));
+}
+
+/// Sized lazy view of `fn(0), ..., fn(count - 1)`.
+template <typename Fn>
+[[nodiscard]] constexpr auto indexed(Fn fn, std::uint64_t count) {
+    return std::views::iota(std::uint64_t{0}, count) | std::views::transform(std::move(fn));
+}
 
 }  // namespace detail
 
@@ -463,24 +359,24 @@ namespace views {
 
 /// Unbounded random-access view of 4-word Philox blocks from `stream`.
 [[nodiscard]] constexpr auto blocks(PhiloxStream stream) noexcept {
-    return detail::IndexedView<detail::BlockFn, false>{detail::BlockFn{stream}};
+    return detail::indexed(detail::BlockFn{stream});
 }
 
 /// Sized, common random-access view of `count` 4-word Philox blocks from `stream`.
 [[nodiscard]] constexpr auto blocks(PhiloxStream stream, std::uint64_t count) noexcept {
-    return detail::IndexedView<detail::BlockFn, true>{detail::BlockFn{stream}, count};
+    return detail::indexed(detail::BlockFn{stream}, count);
 }
 
 /// Unbounded random-access view of independent child streams derived via one
 /// `stream.fork()` call (0 Philox calls per child). Prefix-stable: element `i`
 /// does not depend on how many children are requested.
 [[nodiscard]] inline auto split(PhiloxStream stream) noexcept {
-    return detail::IndexedView<detail::SplitFn, false>{detail::SplitFn{stream.fork()}};
+    return detail::indexed(detail::SplitFn{stream.fork()});
 }
 
 /// Sized, common random-access view of `count` independent child streams.
 [[nodiscard]] inline auto split(PhiloxStream stream, std::uint64_t count) noexcept {
-    return detail::IndexedView<detail::SplitFn, true>{detail::SplitFn{stream.fork()}, count};
+    return detail::indexed(detail::SplitFn{stream.fork()}, count);
 }
 
 /// Unbounded random-access view of raw 32-bit words from `stream`.
@@ -514,8 +410,7 @@ template <BlockDistribution Dist>
 template <StreamDistribution Dist>
     requires(!BlockDistribution<Dist>)
 [[nodiscard]] inline auto samples(PhiloxStream stream, Dist dist) {
-    return detail::IndexedView<detail::ChildSampleFn<Dist>, false>{detail::ChildSampleFn<Dist>{
-        stream.sample_base(), detail::CopyableBox<Dist>{std::move(dist)}}};
+    return detail::indexed(detail::ChildSampleFn<Dist>{stream.sample_base(), std::move(dist)});
 }
 
 /// Sized, common random-access view of `count` deviates from any
@@ -524,28 +419,26 @@ template <StreamDistribution Dist>
 template <StreamDistribution Dist>
     requires(!BlockDistribution<Dist>)
 [[nodiscard]] inline auto samples(PhiloxStream stream, Dist dist, std::uint64_t count) {
-    return detail::IndexedView<detail::ChildSampleFn<Dist>, true>{
-        detail::ChildSampleFn<Dist>{stream.sample_base(),
-                                    detail::CopyableBox<Dist>{std::move(dist)}},
-        count};
+    return detail::indexed(detail::ChildSampleFn<Dist>{stream.sample_base(), std::move(dist)},
+                           count);
 }
 
-/// Unbounded random-access view of 32-bit uniforms in `[0, 1)` (zero `std::fma`).
+/// Unbounded random-access view of 32-bit uniforms in `[0, 1)`.
 [[nodiscard]] constexpr auto uniforms(PhiloxStream stream) noexcept {
     return samples(stream, detail::UnitUniform<Precision::Bits32>{});
 }
 
-/// Sized, common random-access view of `count` 32-bit uniforms in `[0, 1)` (zero `std::fma`).
+/// Sized, common random-access view of `count` 32-bit uniforms in `[0, 1)`.
 [[nodiscard]] constexpr auto uniforms(PhiloxStream stream, std::uint64_t count) noexcept {
     return samples(stream, detail::UnitUniform<Precision::Bits32>{}, count);
 }
 
-/// Unbounded random-access view of 53-bit uniforms in `[0, 1)` (zero `std::fma`).
+/// Unbounded random-access view of 53-bit uniforms in `[0, 1)`.
 [[nodiscard]] constexpr auto uniforms53(PhiloxStream stream) noexcept {
     return samples(stream, detail::UnitUniform<Precision::Bits53>{});
 }
 
-/// Sized, common random-access view of `count` 53-bit uniforms in `[0, 1)` (zero `std::fma`).
+/// Sized, common random-access view of `count` 53-bit uniforms in `[0, 1)`.
 [[nodiscard]] constexpr auto uniforms53(PhiloxStream stream, std::uint64_t count) noexcept {
     return samples(stream, detail::UnitUniform<Precision::Bits53>{}, count);
 }
@@ -608,10 +501,6 @@ void fill(std::span<std::remove_cvref_t<std::invoke_result_t<Dist const&, Philox
 }
 
 }  // namespace SHiP::random
-
-template <typename Fn, bool Bounded>
-inline constexpr bool
-    std::ranges::enable_borrowed_range<SHiP::random::detail::IndexedView<Fn, Bounded>> = true;
 
 template <SHiP::random::BlockDistribution Dist, bool Bounded>
 inline constexpr bool

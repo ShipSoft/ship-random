@@ -8,6 +8,7 @@
 // sharing const PhiloxStream/distributions across threads, and statistical moments.
 
 #include <thread>
+#include <type_traits>
 
 #include <SHiP/random/random.hpp>
 #include <algorithm>
@@ -62,12 +63,11 @@ static_assert(StreamDistribution<Poisson<>>);
 template <typename R>
 concept BoundedFunctionalView =
     std::ranges::random_access_range<R> && std::ranges::sized_range<R> &&
-    std::ranges::common_range<R> && std::ranges::view<R> && std::ranges::borrowed_range<R>;
+    std::ranges::common_range<R> && std::ranges::view<R>;
 
 template <typename R>
 concept UnboundedFunctionalView =
-    std::ranges::random_access_range<R> && !std::ranges::sized_range<R> && std::ranges::view<R> &&
-    std::ranges::borrowed_range<R>;
+    std::ranges::random_access_range<R> && !std::ranges::sized_range<R> && std::ranges::view<R>;
 
 // Compile-time verification of all bounded & unbounded view types.
 static_assert(BoundedFunctionalView<decltype(rviews::blocks(PhiloxStream{1}, 10))>);
@@ -89,6 +89,39 @@ static_assert(
     BoundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, BetaApprox{2.0, 3.0}, 10))>);
 static_assert(BoundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, Poisson{5.0}, 10))>);
 static_assert(UnboundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, Poisson{5.0}))>);
+
+// The block-cached views are borrowed, so their iterators may outlive them.
+static_assert(std::ranges::borrowed_range<decltype(rviews::words(PhiloxStream{1}, 10))>);
+static_assert(std::ranges::borrowed_range<decltype(rviews::uniforms(PhiloxStream{1}))>);
+static_assert(std::ranges::borrowed_range<decltype(rviews::uniforms53(PhiloxStream{1}, 10))>);
+static_assert(
+    std::ranges::borrowed_range<decltype(rviews::samples(PhiloxStream{1}, Gaussian{}, 10))>);
+
+// A block distribution that cannot be default constructed or assigned, and
+// counts the blocks it evaluates.
+struct CountingUniform {
+    using result_type = double;
+    static constexpr std::size_t block_size = 4U;
+
+    explicit CountingUniform(int* count) : evaluated{count} {}
+
+    [[nodiscard]] std::array<double, 4> eval_block(Block b) const noexcept {
+        ++*evaluated;
+        return SHiP::random::to_uniforms(b);
+    }
+    [[nodiscard]] static double at(PhiloxStream s, std::uint64_t index) noexcept {
+        return s.uniform_at(index);
+    }
+
+    int* const evaluated;  // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
+};
+static_assert(BlockDistribution<CountingUniform>);
+static_assert(!std::default_initializable<CountingUniform>);
+static_assert(!std::is_copy_assignable_v<CountingUniform>);
+static_assert(BoundedFunctionalView<decltype(rviews::samples(PhiloxStream{1},
+                                                             CountingUniform{nullptr}, 10))>);
+static_assert(
+    UnboundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, CountingUniform{nullptr}))>);
 
 int failures = 0;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
@@ -226,7 +259,7 @@ void check_random_access_algebra(View const& v, std::string_view name) {
 void check_views_and_fill() {
     PhiloxStream const s{2026U, 0xCAFEBABEU, 5ULL};
 
-    // Iterator algebra on both IndexedView and BlockSampleView families.
+    // Iterator algebra on both families of views.
     check_random_access_algebra(rviews::blocks(s, 12), "views::blocks");
     check_random_access_algebra(rviews::split(s, 12), "views::split");
     check_random_access_algebra(rviews::words(s, 12), "views::words");
@@ -250,7 +283,7 @@ void check_views_and_fill() {
     auto const empty_u = rviews::uniforms(s, 0);
     expect(empty_u.empty() && empty_u.begin() == empty_u.end(), "empty BlockSampleView");
     auto const empty_b = rviews::blocks(s, 0);
-    expect(empty_b.empty() && empty_b.begin() == empty_b.end(), "empty IndexedView");
+    expect(empty_b.empty() && empty_b.begin() == empty_b.end(), "empty transformed view");
 
     // Unbounded views with std::views::take match bounded views bit-for-bit.
     expect(std::ranges::equal(rviews::blocks(s) | std::views::take(10), rviews::blocks(s, 10)),
@@ -269,6 +302,40 @@ void check_views_and_fill() {
     // Borrowed range: std::ranges::max_element does not return std::ranges::dangling.
     auto const max_it = std::ranges::max_element(rviews::uniforms(s, 32));
     expect(*max_it >= 0.0 && *max_it < 1.0, "borrowed_range max_element");
+}
+
+void check_block_cache() {
+    PhiloxStream const s{2026U, 0xCAFEBABEU, 5ULL};
+
+    // In-order iteration evaluates each block once and moves on to the next.
+    int evaluated = 0;
+    auto const view = rviews::samples(s, CountingUniform{&evaluated}, 16);
+    std::vector<double> seen;
+    for (double const u : view) {
+        seen.push_back(u);
+    }
+    expect(evaluated == 4, "16 values in order evaluate 4 blocks");
+    expect(std::ranges::equal(seen, rviews::uniforms(s, 16)),
+           "cached blocks give the right values");
+    check_random_access_algebra(view, "views::samples(CountingUniform)");
+
+    std::vector<double> filled(16);
+    SHiP::random::fill(filled, s, CountingUniform{&evaluated});
+    expect(filled == seen, "fill(CountingUniform) matches view");
+
+    // The end of the stream can be reached from its last element.
+    auto const check_end = [&](auto const& unbounded, std::uint64_t size, std::string_view name) {
+        auto it = unbounded.begin() + static_cast<std::ptrdiff_t>(size - 1ULL);
+        auto const last = *it;
+        ++it;
+        expect(it - unbounded.begin() == static_cast<std::ptrdiff_t>(size), name);
+        --it;
+        expect(*it == last, name);
+    };
+    check_end(rviews::words(s), 1ULL << 34U, "end of words");
+    check_end(rviews::uniforms(s), 1ULL << 34U, "end of uniforms");
+    check_end(rviews::uniforms53(s), 1ULL << 33U, "end of uniforms53");
+    check_end(rviews::samples(s, Gaussian{}), 1ULL << 34U, "end of Gaussian samples");
 }
 
 void check_fill_parity() {
@@ -516,6 +583,7 @@ int main() {
     check_stream_access();
     check_stream_splitting();
     check_views_and_fill();
+    check_block_cache();
     check_fill_parity();
     check_expected_factories_and_errors();
     check_multithreaded_determinism();
