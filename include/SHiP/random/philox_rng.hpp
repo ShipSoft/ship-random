@@ -61,11 +61,16 @@ class PhiloxRng {
     /// Precondition: total words drawn/discarded on one stream is `< 2^34`
     /// (32-bit block counter).
     [[nodiscard]] constexpr std::uint64_t position() const noexcept {
-        return (static_cast<std::uint64_t>(block_) * 4ULL) - static_cast<std::uint64_t>(4U - idx_);
+        // block_ is the next block to evaluate, so it wraps to 0 while the last
+        // block is being read. The mask undoes that wrap.
+        constexpr std::uint64_t kPeriodMask = (1ULL << 34U) - 1ULL;
+        return ((static_cast<std::uint64_t>(block_) * 4ULL) -
+                static_cast<std::uint64_t>(4U - idx_)) &
+               kPeriodMask;
     }
 
     /// Advance the cursor by `n` 32-bit words in O(1) time.
-    /// Precondition: `position() + n < (1ULL << 34)` (32-bit block counter).
+    /// Precondition: `position() + n < 2^34` (32-bit block counter).
     void discard(std::uint64_t n) noexcept {
         if (n == 0ULL) {
             return;

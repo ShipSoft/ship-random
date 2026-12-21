@@ -121,6 +121,19 @@ int check_cursor_operations() {
         ++failures;
     }
 
+    // The block counter wraps while the last block is read; the position must not.
+    constexpr std::uint64_t kLastBlock = (1ULL << 34U) - 4ULL;
+    PhiloxRng jumped{s};
+    jumped.discard(kLastBlock + 1ULL);
+    PhiloxRng refilled{s};
+    refilled.discard(kLastBlock);
+    static_cast<void>(refilled());
+    if (jumped.position() != kLastBlock + 1ULL || refilled.position() != kLastBlock + 1ULL ||
+        jumped != refilled || jumped() != s.word(kLastBlock + 1ULL)) {
+        std::println("position mismatch in the last block");
+        ++failures;
+    }
+
     return failures;
 }
 
