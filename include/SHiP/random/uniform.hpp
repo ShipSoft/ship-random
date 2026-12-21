@@ -28,7 +28,7 @@ namespace SHiP::random {
 enum class DistributionError : std::uint8_t {
     InvalidAlpha,   ///< `alpha` is NaN or below 1 for Wilson–Hilferty gamma/beta
     InvalidZeta,    ///< `zeta` is NaN or below 1 for Wilson–Hilferty beta
-    InvalidScale,   ///< `scale` is NaN or negative
+    InvalidScale,   ///< `scale` is non-finite or negative, or `scale * alpha` overflows
     InvalidSigma,   ///< `sigma` is NaN or negative
     InvalidBounds,  ///< `lo`, `hi`, or `hi - lo` is non-finite, or `lo > hi`
     InvalidMean,    ///< `mean` is non-finite (`Gaussian`/`Poisson`), negative, or > kMaxPoissonMean

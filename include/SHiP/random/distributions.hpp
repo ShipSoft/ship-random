@@ -242,7 +242,8 @@ using Gaussian53 = Gaussian<Precision::Bits53>;
 
 /// Approximate gamma distribution by the Wilson–Hilferty (1931) cube of a
 /// Gaussian, precomputing `a`, `b = 1/(3*sqrt(alpha))`, and `scale * alpha`
-/// once at construction. Requires finite `alpha >= 1.0` and `scale >= 0.0`.
+/// once at construction. Requires finite `alpha >= 1.0` and `scale >= 0.0` with
+/// a finite product.
 template <Precision P = Precision::Bits32>
 class GammaWH {
    public:
@@ -250,17 +251,19 @@ class GammaWH {
     static constexpr Precision precision = P;
 
     /// Construct and validate parameters. Throws `std::invalid_argument` if
-    /// `alpha < 1`, `scale < 0`, or either parameter is non-finite.
+    /// `alpha < 1`, `scale < 0`, or either parameter or their product is
+    /// non-finite.
     explicit GammaWH(double alpha, double scale = 1.0)
-        : GammaWH{UncheckedTag{}, validated_alpha(alpha), validated_scale(scale)} {}
+        : GammaWH{UncheckedTag{}, validated_alpha(alpha), validated_scale(alpha, scale)} {}
 
-    /// Non-throwing monadic factory validating `alpha >= 1` and `scale >= 0`.
+    /// Non-throwing monadic factory validating `alpha >= 1`, `scale >= 0` and
+    /// that `scale * alpha` is finite.
     [[nodiscard]] static std::expected<GammaWH, DistributionError> create(
         double alpha, double scale = 1.0) noexcept {
         if (!std::isfinite(alpha) || !(alpha >= 1.0)) {
             return std::unexpected{DistributionError::InvalidAlpha};
         }
-        if (!std::isfinite(scale) || !(scale >= 0.0)) {
+        if (!valid_scale(alpha, scale)) {
             return std::unexpected{DistributionError::InvalidScale};
         }
         return GammaWH{UncheckedTag{}, alpha, scale};
@@ -314,9 +317,15 @@ class GammaWH {
         return alpha;
     }
 
-    static double validated_scale(double scale) {
-        if (!std::isfinite(scale) || !(scale >= 0.0)) {
-            throw std::invalid_argument("SHiP::random::GammaWH: scale must be finite and >= 0.");
+    /// With `alpha >= 1`, a finite product also means a finite `scale`.
+    static bool valid_scale(double alpha, double scale) noexcept {
+        return scale >= 0.0 && std::isfinite(scale * alpha);
+    }
+
+    static double validated_scale(double alpha, double scale) {
+        if (!valid_scale(alpha, scale)) {
+            throw std::invalid_argument(
+                "SHiP::random::GammaWH: scale must be >= 0, and scale * alpha must be finite.");
         }
         return scale;
     }

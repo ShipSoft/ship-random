@@ -464,6 +464,24 @@ void check_expected_factories_and_errors() {
     expect(bet_ok->from(s) == (*bet_ok)(r2), "BetaApprox::from matches cursor");
 }
 
+// scale * alpha is computed once, so it has to be finite as well.
+void check_gamma_scale_overflow() {
+    double const inf = std::numeric_limits<double>::infinity();
+    double const max = std::numeric_limits<double>::max();
+    expect(GammaWH<>::create(2.0, inf).error() == DistributionError::InvalidScale,
+           "GammaWH::create infinite scale");
+    expect(GammaWH<>::create(2.0, max).error() == DistributionError::InvalidScale,
+           "GammaWH::create overflowing scale * alpha");
+    expect(GammaWH<>::create(1.0, max).has_value(), "GammaWH::create largest scale");
+    bool thrown = false;
+    try {
+        static_cast<void>(GammaWH{2.0, max});
+    } catch (std::invalid_argument const&) {
+        thrown = true;
+    }
+    expect(thrown, "GammaWH overflowing scale * alpha throws");
+}
+
 void check_multithreaded_determinism() {
     PhiloxStream const root{20261214U, 0x74687264U, 1ULL};
     constexpr std::size_t kThreads = 8;
@@ -586,6 +604,7 @@ int main() {
     check_block_cache();
     check_fill_parity();
     check_expected_factories_and_errors();
+    check_gamma_scale_overflow();
     check_multithreaded_determinism();
     check_statistical_moments();
 
