@@ -57,7 +57,7 @@ clean = "rm -rf build build-coverage coverage"
 # a Python script), unlike the llvm::Regex patterns in .clang-tidy. These use
 # TOML literal strings so the backslashes survive.
 clang-tidy = { cmd = '''
-run-clang-tidy -p build -j $(nproc) -quiet \
+run-clang-tidy -p build -j 0 -quiet \
     -source-filter '^(?!.*(/G__|Dict[.]cxx|/_deps/|/CMakeFiles/)).*' \
     -extra-arg=-isystem$CONDA_PREFIX/include
 ''', depends-on = ["build"] }
@@ -135,7 +135,7 @@ mkdir -p coverage/html \
     --gcov-executable gcov \
     --filter 'include/' \
     --exclude-throw-branches --exclude-unreachable-branches \
-    -j $(nproc) \
+    -j 0 \
     --cobertura coverage/coverage.xml \
     --json-summary-pretty --json-summary coverage/summary.json \
     --markdown-summary coverage/summary.md \
