@@ -371,9 +371,9 @@ void check_poisson_object() {
     // Immutable Poisson<P> distribution object: create() factory, bit-identity
     // with poisson(), views::samples, and fill().
     using SHiP::random::DistributionError;
+    using SHiP::random::PhiloxStream;
     using SHiP::random::Poisson;
     using SHiP::random::Poisson53;
-    using SHiP::random::Stream;
 
     auto const bad_neg = Poisson<>::create(-0.5);
     expect(!bad_neg && bad_neg.error() == DistributionError::InvalidMean,
@@ -404,7 +404,7 @@ void check_poisson_object() {
         }
     }
 
-    Stream const s{2026, 0x50495353, 42};
+    PhiloxStream const s{2026, 0x50495353, 42};
     Poisson const pdist{25.0};
     constexpr std::size_t kCount = 64;
     std::vector<std::int64_t> filled(kCount);

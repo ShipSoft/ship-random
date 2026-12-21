@@ -32,7 +32,7 @@ namespace SHiP::random {
 /// A fixed-arity distribution that transforms one 4-word Philox block into
 /// `block_size` independent deviates and supports O(1) stateless random access.
 template <typename D>
-concept BlockDistribution = requires(D const& dist, Block b, Stream s, std::uint64_t idx) {
+concept BlockDistribution = requires(D const& dist, Block b, PhiloxStream s, std::uint64_t idx) {
     typename D::result_type;
     { D::block_size } -> std::convertible_to<std::size_t>;
     requires(D::block_size > 0U);
@@ -115,8 +115,8 @@ class Uniform {
         }
     }
 
-    /// Stateless O(1) draw at `index` from an immutable `Stream`.
-    [[nodiscard]] double at(Stream s, std::uint64_t index) const noexcept {
+    /// Stateless O(1) draw at `index` from an immutable `PhiloxStream`.
+    [[nodiscard]] double at(PhiloxStream s, std::uint64_t index) const noexcept {
         if constexpr (P == Precision::Bits53) {
             assert((index >> 1U) <= 0xFFFFFFFFULL);
             double const u = s.uniform53_at(index);
@@ -208,7 +208,7 @@ class Gaussian {
     }
 
     /// Stateless O(1) draw at `index` matching `eval_block()` bit-for-bit.
-    [[nodiscard]] double at(Stream s, std::uint64_t index) const noexcept {
+    [[nodiscard]] double at(PhiloxStream s, std::uint64_t index) const noexcept {
         if constexpr (P == Precision::Bits53) {
             assert((index >> 1U) <= 0xFFFFFFFFULL);
             auto const b = s.block(static_cast<std::uint32_t>(index >> 1U));
@@ -293,8 +293,8 @@ class GammaWH {
         return from_standard_normal(Gaussian<P>{0.0, 1.0}(g), g);
     }
 
-    /// Draw one deviate purely from an immutable `Stream`.
-    [[nodiscard]] double from(Stream s) const noexcept {
+    /// Draw one deviate purely from an immutable `PhiloxStream`.
+    [[nodiscard]] double from(PhiloxStream s) const noexcept {
         PhiloxRng rng{s};
         return (*this)(rng);
     }
@@ -397,8 +397,8 @@ class BetaApprox {
         return r / (1.0 + r);
     }
 
-    /// Draw one deviate purely from an immutable `Stream`.
-    [[nodiscard]] double from(Stream s) const noexcept {
+    /// Draw one deviate purely from an immutable `PhiloxStream`.
+    [[nodiscard]] double from(PhiloxStream s) const noexcept {
         PhiloxRng rng{s};
         return (*this)(rng);
     }

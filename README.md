@@ -33,18 +33,18 @@ modular headers (all pulled in by `<SHiP/random/random.hpp>`):
 
 | Header | Role |
 | --- | --- |
-| `<SHiP/random/stream.hpp>` | Pure `philox_block()`, block uniform transforms, and the 16-byte immutable `Stream` with `fork()`, `sample_base()`, and `fold_in()` |
+| `<SHiP/random/stream.hpp>` | Pure `philox_block()`, block uniform transforms, and the 16-byte immutable `PhiloxStream` with `fork()`, `sample_base()`, and `fold_in()` |
 | `<SHiP/random/uniform.hpp>` | `Precision`, `DistributionError`, `FullWordGenerator`, `to_uniform*()`, and generator-agnostic `uniform()` / `uniform53()` |
 | `<SHiP/random/distributions.hpp>` | Immutable, precomputed `Uniform`, `Gaussian` (with paired Box–Muller), `GammaWH`, `BetaApprox` (+ `*53` aliases and `std::expected` `create()` factories) |
 | `<SHiP/random/poisson.hpp>` | Exact platform-independent `Poisson` / `Poisson53` (Knuth + Hörmann PTRS + Loader saddle-point) and `poisson()` free function |
 | `<SHiP/random/views.hpp>` | Lazy C++23 `random_access_range` / `borrowed_range` views (`views::blocks`, `views::words`, `views::split`, `views::uniforms`, `views::samples`) and full-block `fill()` |
-| `<SHiP/random/philox_rng.hpp>` | Slim 40-byte stateful `PhiloxRng` (`FullWordGenerator` / `UniformRandomBitGenerator`) cursor over a `Stream` |
+| `<SHiP/random/philox_rng.hpp>` | Slim 40-byte stateful `PhiloxRng` (`FullWordGenerator` / `UniformRandomBitGenerator`) cursor over a `PhiloxStream` |
 | `<SHiP/random/random.hpp>` | Umbrella header including all of the above |
 
-## Immutable `Stream` and hierarchical splitting
+## Immutable `PhiloxStream` and hierarchical splitting
 
-`SHiP::random::Stream` is a 16-byte trivially copyable immutable value type:
-every method is `const noexcept`, so a single `Stream` can be shared across
+`SHiP::random::PhiloxStream` is a 16-byte trivially copyable immutable value type:
+every method is `const noexcept`, so a single `PhiloxStream` can be shared across
 threads without synchronisation.
 
 ```cpp
@@ -55,20 +55,20 @@ threads without synchronisation.
 namespace rng = SHiP::random;
 
 // seed, stream key, sub-stream (e.g. the event number)
-rng::Stream const event_stream{seed, 0xBEEFCAFEU, event_number};
+rng::PhiloxStream const event_stream{seed, 0xBEEFCAFEU, event_number};
 
 // Stateless O(1) random access (thread-safe, zero mutable state)
 double const u = event_stream.uniform_at(0);
 double const t = event_stream.uniform53_at(0, 0.0, 5e9);
 
 // Derive an independent stream per independent purpose via fold_in(tag)
-rng::Stream const calo_stream = event_stream.fold_in(detector_id);
-rng::Stream const hit_root = calo_stream.fold_in(0);
-rng::Stream const pe_root = calo_stream.fold_in(1);
-rng::Stream const noise_root = calo_stream.fold_in(2);
+rng::PhiloxStream const calo_stream = event_stream.fold_in(detector_id);
+rng::PhiloxStream const hit_root = calo_stream.fold_in(0);
+rng::PhiloxStream const pe_root = calo_stream.fold_in(1);
+rng::PhiloxStream const noise_root = calo_stream.fold_in(2);
 
 for (auto const [hit, hit_stream] : std::views::zip(hits, rng::views::split(hit_root))) {
-    // Each hit gets an independent, reproducible Stream regardless of thread order.
+    // Each hit gets an independent, reproducible PhiloxStream regardless of thread order.
 }
 
 // Full-block contiguous fill (paired Box–Muller: 4 Gaussians per Philox block)
@@ -82,7 +82,7 @@ rng::fill(pe, pe_root, rng::Poisson{42.5});
 
 ### Domain separation and limits
 
-Each `Stream` addresses up to $2^{32}$ blocks ($2^{34}$ 32-bit words; use
+Each `PhiloxStream` addresses up to $2^{32}$ blocks ($2^{34}$ 32-bit words; use
 `views::split()` or `fold_in()` if a task needs more). Counter word 3 separates
 domains so different derivation paths from one stream do not alias:
 

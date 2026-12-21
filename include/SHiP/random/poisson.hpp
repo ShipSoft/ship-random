@@ -235,8 +235,8 @@ class Poisson {
         return draw_ptrs<P>(g);
     }
 
-    /// Draw one Poisson count purely from an immutable `Stream`.
-    [[nodiscard]] std::int64_t from(Stream s) const noexcept {
+    /// Draw one Poisson count purely from an immutable `PhiloxStream`.
+    [[nodiscard]] std::int64_t from(PhiloxStream s) const noexcept {
         PhiloxRng rng{s};
         return (*this)(rng);
     }

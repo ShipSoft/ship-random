@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 /// @file
-/// @brief Slim stateful UniformRandomBitGenerator cursor over a Philox Stream.
+/// @brief Slim stateful UniformRandomBitGenerator cursor over a `PhiloxStream`.
 ///
-/// Use `Stream` and `views::*` / `fill()` for stateless, thread-safe,
+/// Use `PhiloxStream` and `views::*` / `fill()` for stateless, thread-safe,
 /// random-access generation. Use `PhiloxRng` when an interface expects a
 /// mutable `std::uniform_random_bit_generator` (such as `std::ranges::shuffle`,
 /// `std::sample`, `<random>` distributions, or sequential draws via
@@ -25,20 +25,20 @@
 namespace SHiP::random {
 
 /// Stateful 32-bit UniformRandomBitGenerator cursor advancing sequentially
-/// through a `Stream`'s 4-word Philox blocks.
+/// through a `PhiloxStream`'s 4-word Philox blocks.
 ///
 /// Satisfies `std::uniform_random_bit_generator` and `FullWordGenerator`.
-/// Not thread-safe to mutate concurrently; pass independent `Stream`s (e.g.
-/// from `views::split` or `Stream::fold_in`) to construct one cursor per thread
+/// Not thread-safe to mutate concurrently; pass independent `PhiloxStream`s (e.g.
+/// from `views::split` or `PhiloxStream::fold_in`) to construct one cursor per thread
 /// or task.
 class PhiloxRng {
    public:
     using result_type = std::uint32_t;
 
     /// Construct a cursor starting at word 0 of `stream`.
-    constexpr explicit PhiloxRng(Stream stream) noexcept : stream_{stream} {}
+    constexpr explicit PhiloxRng(PhiloxStream stream) noexcept : stream_{stream} {}
 
-    /// Construct a cursor starting at word 0 of `Stream{seed, key_hi, substream}`.
+    /// Construct a cursor starting at word 0 of `PhiloxStream{seed, key_hi, substream}`.
     constexpr explicit PhiloxRng(std::uint32_t seed, std::uint32_t key_hi = kDefaultKeyHi,
                                  std::uint64_t substream = 0) noexcept
         : stream_{seed, key_hi, substream} {}
@@ -55,7 +55,7 @@ class PhiloxRng {
     }
 
     /// Underlying immutable stream.
-    [[nodiscard]] constexpr Stream stream() const noexcept { return stream_; }
+    [[nodiscard]] constexpr PhiloxStream stream() const noexcept { return stream_; }
 
     /// Number of 32-bit words consumed (or discarded) so far.
     /// Precondition: total words drawn/discarded on one stream is `< 2^34`
@@ -110,7 +110,7 @@ class PhiloxRng {
         idx_ = 0U;
     }
 
-    Stream stream_;
+    PhiloxStream stream_;
     Block buf_{};
     std::uint32_t block_ = 0U;
     std::uint8_t idx_ = 4U;

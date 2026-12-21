@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 // Checks the free uniform draws of uniform.hpp and Uniform / Uniform53: which
-// generators FullWordGenerator accepts, that they reproduce Stream::uniform_at
-// and Stream::uniform53_at bit-for-bit, and that they turn the words of 32-bit
+// generators FullWordGenerator accepts, that they reproduce PhiloxStream::uniform_at
+// and PhiloxStream::uniform53_at bit-for-bit, and that they turn the words of 32-bit
 // and 64-bit standard engines into exactly the doubles the header documents.
 
 #include <SHiP/random/distributions.hpp>
@@ -20,8 +20,8 @@ namespace {
 
 using SHiP::random::FullWordGenerator;
 using SHiP::random::PhiloxRng;
+using SHiP::random::PhiloxStream;
 using SHiP::random::Precision;
-using SHiP::random::Stream;
 using SHiP::random::Uniform;
 using SHiP::random::Uniform53;
 
@@ -42,9 +42,9 @@ void expect_equal(std::string_view what, int i, double got, double want) {
     }
 }
 
-// The same seed through free functions, Stream random-access, and Uniform objects.
+// The same seed through free functions, PhiloxStream random-access, and Uniform objects.
 void check_philox() {
-    Stream const stream{7, 0xC0FFEE, 3};
+    PhiloxStream const stream{7, 0xC0FFEE, 3};
     PhiloxRng free32{stream};
     PhiloxRng dist32{stream};
     PhiloxRng free53{stream};

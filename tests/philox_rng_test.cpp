@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// Pins the PhiloxRng cursor, Stream, and basic distribution sequences.
+// Pins the PhiloxRng cursor, PhiloxStream, and basic distribution sequences.
 // Raw 32-bit words, unmixed Uniform / Uniform(lo, hi) / Uniform53, single-draw
 // Gaussian, and Poisson match earlier versions bit-for-bit. Deliberate 0.5.0
 // stream changes: Uniform53 straddles block boundaries without skipping a lone
@@ -30,15 +30,15 @@ namespace {
 using SHiP::random::FullWordGenerator;
 using SHiP::random::Gaussian;
 using SHiP::random::PhiloxRng;
-using SHiP::random::Stream;
+using SHiP::random::PhiloxStream;
 using SHiP::random::Uniform;
 using SHiP::random::Uniform53;
 
 static_assert(std::uniform_random_bit_generator<PhiloxRng>);
 static_assert(FullWordGenerator<PhiloxRng>);
-static_assert(std::regular<Stream>);
-static_assert(std::is_trivially_copyable_v<Stream>);
-static_assert(sizeof(Stream) == 16U);
+static_assert(std::regular<PhiloxStream>);
+static_assert(std::is_trivially_copyable_v<PhiloxStream>);
+static_assert(sizeof(PhiloxStream) == 16U);
 static_assert(sizeof(PhiloxRng) == 40U);
 
 int check(char const* name, std::span<double const> expected, std::invocable auto draw,
@@ -81,7 +81,7 @@ int check_block(char const* name, Words const& ctr, std::array<std::uint32_t, 2>
 
 int check_cursor_operations() {
     int failures = 0;
-    Stream const s{12345U, 0xBEEFCAFEU, 7ULL};
+    PhiloxStream const s{12345U, 0xBEEFCAFEU, 7ULL};
 
     PhiloxRng ref{s};
     std::array<std::uint32_t, 12> expected{};
@@ -202,7 +202,7 @@ int main() {
     // Mixing operator() with Uniform53 consumes two consecutive words without
     // skipping a lone word in the Philox block.
     PhiloxRng mixed_rng{7, 0xBEEFCAFE, 3};
-    Stream const mixed_stream{7, 0xBEEFCAFE, 3};
+    PhiloxStream const mixed_stream{7, 0xBEEFCAFE, 3};
     static_cast<void>(mixed_rng());
     double const got_mixed = mixed_rng.draw(Uniform53{1.0, 2.0});
     double const want_mixed =
@@ -223,7 +223,7 @@ int main() {
 
     // Paired Gaussian matches eval_block() and at() bit-for-bit.
     PhiloxRng gp{99, 0x12345678, 0};
-    Stream const gs{99, 0x12345678, 0};
+    PhiloxStream const gs{99, 0x12345678, 0};
     auto const p0 = gdist.pair(gp);
     auto const p1 = gdist.pair(gp);
     auto const blk = gdist.eval_block(gs.block(0));

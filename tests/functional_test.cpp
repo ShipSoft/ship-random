@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// Tests the 0.5.0 functional layer: immutable Stream & domain-separated
+// Tests the 0.5.0 functional layer: immutable PhiloxStream & domain-separated
 // splitting, C++23 range/view concepts and iterator algebra, block-at-a-time
 // fill(), std::expected distribution factories, multi-threaded determinism
-// sharing const Stream/distributions across threads, and statistical moments.
+// sharing const PhiloxStream/distributions across threads, and statistical moments.
 
 #include <thread>
 
@@ -37,9 +37,9 @@ using SHiP::random::GammaWH53;
 using SHiP::random::Gaussian;
 using SHiP::random::Gaussian53;
 using SHiP::random::PhiloxRng;
+using SHiP::random::PhiloxStream;
 using SHiP::random::Poisson;
 using SHiP::random::Poisson53;
-using SHiP::random::Stream;
 using SHiP::random::StreamDistribution;
 using SHiP::random::Uniform;
 using SHiP::random::Uniform53;
@@ -70,25 +70,25 @@ concept UnboundedFunctionalView =
     std::ranges::borrowed_range<R>;
 
 // Compile-time verification of all bounded & unbounded view types.
-static_assert(BoundedFunctionalView<decltype(rviews::blocks(Stream{1}, 10))>);
-static_assert(UnboundedFunctionalView<decltype(rviews::blocks(Stream{1}))>);
-static_assert(BoundedFunctionalView<decltype(rviews::split(Stream{1}, 10))>);
-static_assert(UnboundedFunctionalView<decltype(rviews::split(Stream{1}))>);
-static_assert(BoundedFunctionalView<decltype(rviews::words(Stream{1}, 10))>);
-static_assert(UnboundedFunctionalView<decltype(rviews::words(Stream{1}))>);
-static_assert(BoundedFunctionalView<decltype(rviews::uniforms(Stream{1}, 10))>);
-static_assert(UnboundedFunctionalView<decltype(rviews::uniforms(Stream{1}))>);
-static_assert(BoundedFunctionalView<decltype(rviews::uniforms53(Stream{1}, 10))>);
-static_assert(UnboundedFunctionalView<decltype(rviews::uniforms53(Stream{1}))>);
-static_assert(BoundedFunctionalView<decltype(rviews::samples(Stream{1}, Gaussian{}, 10))>);
-static_assert(UnboundedFunctionalView<decltype(rviews::samples(Stream{1}, Gaussian{}))>);
-static_assert(BoundedFunctionalView<decltype(rviews::samples(Stream{1}, Gaussian53{}, 10))>);
-static_assert(BoundedFunctionalView<decltype(rviews::samples(Stream{1}, GammaWH{2.0}, 10))>);
-static_assert(UnboundedFunctionalView<decltype(rviews::samples(Stream{1}, GammaWH{2.0}))>);
+static_assert(BoundedFunctionalView<decltype(rviews::blocks(PhiloxStream{1}, 10))>);
+static_assert(UnboundedFunctionalView<decltype(rviews::blocks(PhiloxStream{1}))>);
+static_assert(BoundedFunctionalView<decltype(rviews::split(PhiloxStream{1}, 10))>);
+static_assert(UnboundedFunctionalView<decltype(rviews::split(PhiloxStream{1}))>);
+static_assert(BoundedFunctionalView<decltype(rviews::words(PhiloxStream{1}, 10))>);
+static_assert(UnboundedFunctionalView<decltype(rviews::words(PhiloxStream{1}))>);
+static_assert(BoundedFunctionalView<decltype(rviews::uniforms(PhiloxStream{1}, 10))>);
+static_assert(UnboundedFunctionalView<decltype(rviews::uniforms(PhiloxStream{1}))>);
+static_assert(BoundedFunctionalView<decltype(rviews::uniforms53(PhiloxStream{1}, 10))>);
+static_assert(UnboundedFunctionalView<decltype(rviews::uniforms53(PhiloxStream{1}))>);
+static_assert(BoundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, Gaussian{}, 10))>);
+static_assert(UnboundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, Gaussian{}))>);
+static_assert(BoundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, Gaussian53{}, 10))>);
+static_assert(BoundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, GammaWH{2.0}, 10))>);
+static_assert(UnboundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, GammaWH{2.0}))>);
 static_assert(
-    BoundedFunctionalView<decltype(rviews::samples(Stream{1}, BetaApprox{2.0, 3.0}, 10))>);
-static_assert(BoundedFunctionalView<decltype(rviews::samples(Stream{1}, Poisson{5.0}, 10))>);
-static_assert(UnboundedFunctionalView<decltype(rviews::samples(Stream{1}, Poisson{5.0}))>);
+    BoundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, BetaApprox{2.0, 3.0}, 10))>);
+static_assert(BoundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, Poisson{5.0}, 10))>);
+static_assert(UnboundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, Poisson{5.0}))>);
 
 int failures = 0;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
@@ -100,14 +100,14 @@ void expect(bool ok, std::string_view msg) {
 }
 
 void check_stream_access() {
-    Stream const s{42U, 0x12345678U, 99ULL};
-    expect(s.seed() == 42U, "Stream::seed");
-    expect(s.key_hi() == 0x12345678U, "Stream::key_hi");
-    expect(s.key() == SHiP::random::Key{42U, 0x12345678U}, "Stream::key");
-    expect(s.substream() == 99ULL, "Stream::substream");
+    PhiloxStream const s{42U, 0x12345678U, 99ULL};
+    expect(s.seed() == 42U, "PhiloxStream::seed");
+    expect(s.key_hi() == 0x12345678U, "PhiloxStream::key_hi");
+    expect(s.key() == SHiP::random::Key{42U, 0x12345678U}, "PhiloxStream::key");
+    expect(s.substream() == 99ULL, "PhiloxStream::substream");
 
-    Stream const sib = s.with_substream(100ULL);
-    expect(sib.key() == s.key() && sib.substream() == 100ULL, "Stream::with_substream");
+    PhiloxStream const sib = s.with_substream(100ULL);
+    expect(sib.key() == s.key() && sib.substream() == 100ULL, "PhiloxStream::with_substream");
     expect(sib != s, "sibling stream differs");
 
     // Block transforms match element-wise random access bit-for-bit.
@@ -128,13 +128,13 @@ void check_stream_access() {
 }
 
 void check_stream_splitting() {
-    Stream const s{42U, 0x12345678U, 99ULL};
+    PhiloxStream const s{42U, 0x12345678U, 99ULL};
 
     // Domain separation: data (0) vs fork()/split (1) vs fold_in (2,3) vs sample_base (4).
-    Stream const forked = s.fork();
-    Stream const sampled = s.sample_base();
-    Stream const folded0 = s.fold_in(0ULL);
-    Stream const folded1 = s.fold_in(1ULL);
+    PhiloxStream const forked = s.fork();
+    PhiloxStream const sampled = s.sample_base();
+    PhiloxStream const folded0 = s.fold_in(0ULL);
+    PhiloxStream const folded1 = s.fold_in(1ULL);
     expect(s.block(0) != forked.block(0), "fork() domain-separated from data");
     expect(s.block(0) != sampled.block(0), "sample_base() domain-separated from data");
     expect(forked.block(0) != sampled.block(0), "sample_base() domain-separated from fork()");
@@ -162,9 +162,9 @@ void check_stream_splitting() {
     expect(!all_same, "samples(s, Poisson) is disjoint from views::split(s)");
 
     std::set<Block> seen_blocks;
-    for (Stream const event_s : rviews::split(s, 4)) {
-        for (Stream const track_s : rviews::split(event_s, 4)) {
-            for (Stream const hit_s : rviews::split(track_s, 4)) {
+    for (PhiloxStream const event_s : rviews::split(s, 4)) {
+        for (PhiloxStream const track_s : rviews::split(event_s, 4)) {
+            for (PhiloxStream const hit_s : rviews::split(track_s, 4)) {
                 auto const [it, inserted] = seen_blocks.insert(hit_s.block(0));
                 expect(inserted, "nested split produces unique blocks");
             }
@@ -224,7 +224,7 @@ void check_random_access_algebra(View const& v, std::string_view name) {
 }
 
 void check_views_and_fill() {
-    Stream const s{2026U, 0xCAFEBABEU, 5ULL};
+    PhiloxStream const s{2026U, 0xCAFEBABEU, 5ULL};
 
     // Iterator algebra on both IndexedView and BlockSampleView families.
     check_random_access_algebra(rviews::blocks(s, 12), "views::blocks");
@@ -272,7 +272,7 @@ void check_views_and_fill() {
 }
 
 void check_fill_parity() {
-    Stream const s{2026U, 0xCAFEBABEU, 5ULL};
+    PhiloxStream const s{2026U, 0xCAFEBABEU, 5ULL};
 
     // fill() vs views::* bit-identity across all block remainders (0, 1, 2, 3, 4, 5, 7, 16, 17).
     for (std::size_t const n : {0uz, 1uz, 2uz, 3uz, 4uz, 5uz, 7uz, 16uz, 17uz}) {
@@ -387,8 +387,8 @@ void check_expected_factories_and_errors() {
     }
     expect(zeta_msg_ok, "BetaApprox bad zeta throws message mentioning zeta");
 
-    // Equality & Stream::from() helpers
-    Stream const s{77U};
+    // Equality & PhiloxStream::from() helpers
+    PhiloxStream const s{77U};
     expect(*gam_ok == GammaWH{2.5, 3.0}, "GammaWH equality");
     expect(*bet_ok == BetaApprox{2.0, 5.0}, "BetaApprox equality");
     PhiloxRng r1{s};
@@ -398,7 +398,7 @@ void check_expected_factories_and_errors() {
 }
 
 void check_multithreaded_determinism() {
-    Stream const root{20261214U, 0x74687264U, 1ULL};
+    PhiloxStream const root{20261214U, 0x74687264U, 1ULL};
     constexpr std::size_t kThreads = 8;
     constexpr std::size_t kPerThread = 256;
     constexpr std::size_t kTotal = kThreads * kPerThread;
@@ -418,7 +418,7 @@ void check_multithreaded_determinism() {
     SHiP::random::fill(ref_beta, root, betdist);
     SHiP::random::fill(ref_pois, root, pdist);
 
-    // Concurrent evaluation sharing the exact same const Stream, distributions, and views.
+    // Concurrent evaluation sharing the exact same const PhiloxStream, distributions, and views.
     auto const gauss_view = rviews::samples(root, gdist, kTotal);
     auto const gamma_view = rviews::samples(root, gamdist, kTotal);
     auto const beta_view = rviews::samples(root, betdist, kTotal);
@@ -458,7 +458,7 @@ void check_multithreaded_determinism() {
 
 void check_statistical_moments() {
     constexpr std::size_t kSamples = 100000;
-    Stream const root{987654U, 0x53544154U, 0ULL};
+    PhiloxStream const root{987654U, 0x53544154U, 0ULL};
 
     auto const check_moments = [&](std::string_view name, std::vector<double> const& xs,
                                    double want_mean, double want_var) {

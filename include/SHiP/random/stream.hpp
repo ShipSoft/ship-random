@@ -6,7 +6,7 @@
 /// @brief Pure, stateless Philox 4x32 evaluation and immutable random streams.
 ///
 /// Philox 4x32 is a counter-based bijection mapping (counter, key) to four
-/// 32-bit words with no mutable state. `Stream` is a 16-byte immutable value
+/// 32-bit words with no mutable state. `PhiloxStream` is a 16-byte immutable value
 /// representing a `(seed, key_hi, substream)` coordinate in that counter space:
 /// it can be copied freely, shared across threads by value or `const&` without
 /// synchronisation, indexed in O(1), and split hierarchically into independent
@@ -84,22 +84,22 @@ inline constexpr std::uint32_t kDefaultKeyHi = 0xBEEFCAFEU;
 /// - `4`: child-key derivation in `sample_base()` (used by `views::samples`
 ///        and `fill` for non-block `StreamDistribution`s, keeping them disjoint
 ///        from `fork()` and `views::split()`)
-class Stream {
+class PhiloxStream {
    public:
     /// Default-construct stream `{0, kDefaultKeyHi, 0}`.
-    constexpr Stream() noexcept = default;
+    constexpr PhiloxStream() noexcept = default;
 
     /// Construct a stream from `(seed, key_hi, substream)`.
     ///
     /// Use a distinct `key_hi` for each independent generator or detector, and
     /// `substream` for per-event offsets of one seed (avoiding `seed ^ event`,
     /// which collides across seeds).
-    constexpr explicit Stream(std::uint32_t seed, std::uint32_t key_hi = kDefaultKeyHi,
-                              std::uint64_t substream = 0) noexcept
+    constexpr explicit PhiloxStream(std::uint32_t seed, std::uint32_t key_hi = kDefaultKeyHi,
+                                    std::uint64_t substream = 0) noexcept
         : key_{seed, key_hi}, substream_{substream} {}
 
     /// Construct a stream directly from a 64-bit Philox key and substream.
-    constexpr explicit Stream(Key key, std::uint64_t substream = 0) noexcept
+    constexpr explicit PhiloxStream(Key key, std::uint64_t substream = 0) noexcept
         : key_{key}, substream_{substream} {}
 
     [[nodiscard]] constexpr std::uint32_t seed() const noexcept { return key_[0]; }
@@ -109,17 +109,17 @@ class Stream {
 
     /// Return a sibling stream sharing the same key with a different 64-bit
     /// substream index (0 Philox evaluations).
-    [[nodiscard]] constexpr Stream with_substream(std::uint64_t id) const noexcept {
-        return Stream{key_, id};
+    [[nodiscard]] constexpr PhiloxStream with_substream(std::uint64_t id) const noexcept {
+        return PhiloxStream{key_, id};
     }
 
     /// Derive a fresh child base stream whose substreams `0, 1, 2, ...` are
     /// independent of `*this` and of each other (1 Philox evaluation, domain
     /// tag 1). Equals `views::split(*this)[0]`. Used once by `views::split()`
     /// so each child costs 0 Philox calls.
-    [[nodiscard]] Stream fork() const noexcept {
+    [[nodiscard]] PhiloxStream fork() const noexcept {
         auto const out = philox_block(counter(0U, kSplitDomain), key_);
-        return Stream{Key{out[0], out[1]}, 0ULL};
+        return PhiloxStream{Key{out[0], out[1]}, 0ULL};
     }
 
     /// Derive a fresh child base stream for per-element `StreamDistribution`
@@ -127,9 +127,9 @@ class Stream {
     /// are disjoint from both data draws (domain 0) and `fork()`/`views::split`
     /// (domain 1). When drawing two distinct distributions from the same parent
     /// stream, still derive distinct streams with `fold_in(tag)`.
-    [[nodiscard]] Stream sample_base() const noexcept {
+    [[nodiscard]] PhiloxStream sample_base() const noexcept {
         auto const out = philox_block(counter(0U, kSampleDomain), key_);
-        return Stream{Key{out[0], out[1]}, 0ULL};
+        return PhiloxStream{Key{out[0], out[1]}, 0ULL};
     }
 
     /// Purely fold a 64-bit `tag` (e.g. detector ID, track ID, stage tag) into
@@ -138,13 +138,13 @@ class Stream {
     /// keys; birthday bound ~2^32 derived streams). Absorbs all 64 bits of both
     /// `substream()` and `tag` with domain separation from data draws, `fork()`,
     /// and `sample_base()`, and is non-commutative with overwhelming probability.
-    [[nodiscard]] Stream fold_in(std::uint64_t tag) const noexcept {
+    [[nodiscard]] PhiloxStream fold_in(std::uint64_t tag) const noexcept {
         auto const b1 = philox_block(counter(0U, kFoldSubstreamDomain), key_);
         Key const k1{b1[0], b1[1]};
         Counter const c2{0U, static_cast<std::uint32_t>(tag),
                          static_cast<std::uint32_t>(tag >> 32U), kFoldTagDomain};
         auto const b2 = philox_block(c2, k1);
-        return Stream{Key{b2[0], b2[1]}, 0ULL};
+        return PhiloxStream{Key{b2[0], b2[1]}, 0ULL};
     }
 
     /// Evaluate the 4-word Philox block at `block_index`.
@@ -209,7 +209,8 @@ class Stream {
         return to_uniforms53(block(block_index), lo, hi);
     }
 
-    [[nodiscard]] friend constexpr bool operator==(Stream const&, Stream const&) noexcept = default;
+    [[nodiscard]] friend constexpr bool operator==(PhiloxStream const&,
+                                                   PhiloxStream const&) noexcept = default;
 
    private:
     static constexpr std::uint32_t kDataDomain = 0U;

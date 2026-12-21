@@ -47,10 +47,10 @@ using SHiP::random::GammaWH53;
 using SHiP::random::Gaussian;
 using SHiP::random::Gaussian53;
 using SHiP::random::PhiloxRng;
+using SHiP::random::PhiloxStream;
 using SHiP::random::Poisson;
 using SHiP::random::Poisson53;
 using SHiP::random::Precision;
-using SHiP::random::Stream;
 using SHiP::random::Uniform;
 using SHiP::random::Uniform53;
 
@@ -102,7 +102,7 @@ std::uint64_t hash_uniforms(std::uint32_t seed, std::uint32_t key, std::uint64_t
 }
 
 std::uint64_t hash_derivations(std::uint32_t seed, std::uint32_t key, std::uint64_t substream) {
-    Stream const s{seed, key, substream};
+    PhiloxStream const s{seed, key, substream};
     std::uint64_t hash = kFnvOffset;
     hash = mix(hash, s.fork().uniform_at(0));
     hash = mix(hash, s.sample_base().uniform_at(0));
@@ -222,8 +222,8 @@ Distribution measure(std::string_view name, std::invocable auto draw) {
 std::array<Distribution, 12> measure_all() {
     PhiloxRng g32{99, 0x12345678, 7};
     PhiloxRng g53{99, 0x12345678, 7};
-    Stream const gp32_stream{99, 0x12345678, 7};
-    Stream const gp53_stream{99, 0x12345678, 7};
+    PhiloxStream const gp32_stream{99, 0x12345678, 7};
+    PhiloxStream const gp53_stream{99, 0x12345678, 7};
     PhiloxRng ga{2026, 0x6A6D6D61, 1};
     PhiloxRng gb{2026, 0x6A6D6D61, 2};
     PhiloxRng gc{2026, 0x6A6D6D61, 0x100000003ULL};

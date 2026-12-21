@@ -55,7 +55,7 @@ struct RawWord {
     static constexpr std::size_t block_size = 4U;
 
     [[nodiscard]] static constexpr Block eval_block(Block b) noexcept { return b; }
-    [[nodiscard]] static std::uint32_t at(Stream s, std::uint64_t index) noexcept {
+    [[nodiscard]] static std::uint32_t at(PhiloxStream s, std::uint64_t index) noexcept {
         return s.word(index);
     }
 };
@@ -75,7 +75,7 @@ struct UnitUniform {
         }
     }
 
-    [[nodiscard]] static double at(Stream s, std::uint64_t index) noexcept {
+    [[nodiscard]] static double at(PhiloxStream s, std::uint64_t index) noexcept {
         if constexpr (P == Precision::Bits53) {
             return s.uniform53_at(index);
         } else {
@@ -234,7 +234,7 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
 
         constexpr Iterator() noexcept(std::is_nothrow_default_constructible_v<Dist>) = default;
 
-        Iterator(Stream stream, Dist dist, std::uint64_t index,
+        Iterator(PhiloxStream stream, Dist dist, std::uint64_t index,
                  std::uint64_t limit) noexcept(std::is_nothrow_move_constructible_v<Dist>)
             : stream_{stream}, dist_{std::move(dist)}, index_{index}, limit_{limit} {
             sync_cache();
@@ -328,7 +328,7 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
             }
         }
 
-        Stream stream_{0U};
+        PhiloxStream stream_{0U};
         Dist dist_{};
         std::array<value_type, kBlock> cache_{};
         std::uint64_t index_ = 0ULL;
@@ -339,12 +339,12 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
 
     constexpr BlockSampleView() noexcept(std::is_nothrow_default_constructible_v<Dist>) = default;
 
-    constexpr BlockSampleView(Stream stream,
+    constexpr BlockSampleView(PhiloxStream stream,
                               Dist dist) noexcept(std::is_nothrow_move_constructible_v<Dist>)
         requires(!Bounded)
         : stream_{stream}, dist_{std::move(dist)} {}
 
-    constexpr BlockSampleView(Stream stream, Dist dist, std::uint64_t count) noexcept(
+    constexpr BlockSampleView(PhiloxStream stream, Dist dist, std::uint64_t count) noexcept(
         std::is_nothrow_move_constructible_v<Dist>)
         requires Bounded
         : stream_{stream}, dist_{std::move(dist)}, count_{count} {}
@@ -373,13 +373,13 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
     }
 
    private:
-    Stream stream_{0U};
+    PhiloxStream stream_{0U};
     Dist dist_{};
     std::uint64_t count_ = 0ULL;
 };
 
 struct BlockFn {
-    Stream stream{0U};
+    PhiloxStream stream{0U};
 
     [[nodiscard]] Block operator()(std::uint64_t block_index) const noexcept {
         assert(block_index <= 0xFFFFFFFFULL);
@@ -388,9 +388,9 @@ struct BlockFn {
 };
 
 struct SplitFn {
-    Stream base{0U};
+    PhiloxStream base{0U};
 
-    [[nodiscard]] constexpr Stream operator()(std::uint64_t child_index) const noexcept {
+    [[nodiscard]] constexpr PhiloxStream operator()(std::uint64_t child_index) const noexcept {
         return base.with_substream(child_index);
     }
 };
@@ -447,7 +447,7 @@ class CopyableBox {
 
 template <StreamDistribution Dist>
 struct ChildSampleFn {
-    Stream base{0U};
+    PhiloxStream base{0U};
     CopyableBox<Dist> dist{};
 
     [[nodiscard]] decltype(auto) operator()(std::uint64_t index) const {
@@ -458,51 +458,51 @@ struct ChildSampleFn {
 
 }  // namespace detail
 
-/// Lazy, immutable C++23 views over `Stream`s.
+/// Lazy, immutable C++23 views over `PhiloxStream`s.
 namespace views {
 
 /// Unbounded random-access view of 4-word Philox blocks from `stream`.
-[[nodiscard]] constexpr auto blocks(Stream stream) noexcept {
+[[nodiscard]] constexpr auto blocks(PhiloxStream stream) noexcept {
     return detail::IndexedView<detail::BlockFn, false>{detail::BlockFn{stream}};
 }
 
 /// Sized, common random-access view of `count` 4-word Philox blocks from `stream`.
-[[nodiscard]] constexpr auto blocks(Stream stream, std::uint64_t count) noexcept {
+[[nodiscard]] constexpr auto blocks(PhiloxStream stream, std::uint64_t count) noexcept {
     return detail::IndexedView<detail::BlockFn, true>{detail::BlockFn{stream}, count};
 }
 
 /// Unbounded random-access view of independent child streams derived via one
 /// `stream.fork()` call (0 Philox calls per child). Prefix-stable: element `i`
 /// does not depend on how many children are requested.
-[[nodiscard]] inline auto split(Stream stream) noexcept {
+[[nodiscard]] inline auto split(PhiloxStream stream) noexcept {
     return detail::IndexedView<detail::SplitFn, false>{detail::SplitFn{stream.fork()}};
 }
 
 /// Sized, common random-access view of `count` independent child streams.
-[[nodiscard]] inline auto split(Stream stream, std::uint64_t count) noexcept {
+[[nodiscard]] inline auto split(PhiloxStream stream, std::uint64_t count) noexcept {
     return detail::IndexedView<detail::SplitFn, true>{detail::SplitFn{stream.fork()}, count};
 }
 
 /// Unbounded random-access view of raw 32-bit words from `stream`.
-[[nodiscard]] constexpr auto words(Stream stream) noexcept {
+[[nodiscard]] constexpr auto words(PhiloxStream stream) noexcept {
     return detail::BlockSampleView<detail::RawWord, false>{stream, detail::RawWord{}};
 }
 
 /// Sized, common random-access view of `count` raw 32-bit words from `stream`.
-[[nodiscard]] constexpr auto words(Stream stream, std::uint64_t count) noexcept {
+[[nodiscard]] constexpr auto words(PhiloxStream stream, std::uint64_t count) noexcept {
     return detail::BlockSampleView<detail::RawWord, true>{stream, detail::RawWord{}, count};
 }
 
 /// Unbounded random-access view of deviates from a `BlockDistribution`.
 template <BlockDistribution Dist>
-[[nodiscard]] constexpr auto samples(Stream stream, Dist dist) noexcept(
+[[nodiscard]] constexpr auto samples(PhiloxStream stream, Dist dist) noexcept(
     std::is_nothrow_move_constructible_v<Dist>) {
     return detail::BlockSampleView<Dist, false>{stream, std::move(dist)};
 }
 
 /// Sized, common random-access view of `count` deviates from a `BlockDistribution`.
 template <BlockDistribution Dist>
-[[nodiscard]] constexpr auto samples(Stream stream, Dist dist, std::uint64_t count) noexcept(
+[[nodiscard]] constexpr auto samples(PhiloxStream stream, Dist dist, std::uint64_t count) noexcept(
     std::is_nothrow_move_constructible_v<Dist>) {
     return detail::BlockSampleView<Dist, true>{stream, std::move(dist), count};
 }
@@ -513,7 +513,7 @@ template <BlockDistribution Dist>
 /// disjoint from `views::split`).
 template <StreamDistribution Dist>
     requires(!BlockDistribution<Dist>)
-[[nodiscard]] inline auto samples(Stream stream, Dist dist) {
+[[nodiscard]] inline auto samples(PhiloxStream stream, Dist dist) {
     return detail::IndexedView<detail::ChildSampleFn<Dist>, false>{detail::ChildSampleFn<Dist>{
         stream.sample_base(), detail::CopyableBox<Dist>{std::move(dist)}}};
 }
@@ -523,7 +523,7 @@ template <StreamDistribution Dist>
 /// `stream.sample_base()` (domain 4, disjoint from `views::split`).
 template <StreamDistribution Dist>
     requires(!BlockDistribution<Dist>)
-[[nodiscard]] inline auto samples(Stream stream, Dist dist, std::uint64_t count) {
+[[nodiscard]] inline auto samples(PhiloxStream stream, Dist dist, std::uint64_t count) {
     return detail::IndexedView<detail::ChildSampleFn<Dist>, true>{
         detail::ChildSampleFn<Dist>{stream.sample_base(),
                                     detail::CopyableBox<Dist>{std::move(dist)}},
@@ -531,22 +531,22 @@ template <StreamDistribution Dist>
 }
 
 /// Unbounded random-access view of 32-bit uniforms in `[0, 1)` (zero `std::fma`).
-[[nodiscard]] constexpr auto uniforms(Stream stream) noexcept {
+[[nodiscard]] constexpr auto uniforms(PhiloxStream stream) noexcept {
     return samples(stream, detail::UnitUniform<Precision::Bits32>{});
 }
 
 /// Sized, common random-access view of `count` 32-bit uniforms in `[0, 1)` (zero `std::fma`).
-[[nodiscard]] constexpr auto uniforms(Stream stream, std::uint64_t count) noexcept {
+[[nodiscard]] constexpr auto uniforms(PhiloxStream stream, std::uint64_t count) noexcept {
     return samples(stream, detail::UnitUniform<Precision::Bits32>{}, count);
 }
 
 /// Unbounded random-access view of 53-bit uniforms in `[0, 1)` (zero `std::fma`).
-[[nodiscard]] constexpr auto uniforms53(Stream stream) noexcept {
+[[nodiscard]] constexpr auto uniforms53(PhiloxStream stream) noexcept {
     return samples(stream, detail::UnitUniform<Precision::Bits53>{});
 }
 
 /// Sized, common random-access view of `count` 53-bit uniforms in `[0, 1)` (zero `std::fma`).
-[[nodiscard]] constexpr auto uniforms53(Stream stream, std::uint64_t count) noexcept {
+[[nodiscard]] constexpr auto uniforms53(PhiloxStream stream, std::uint64_t count) noexcept {
     return samples(stream, detail::UnitUniform<Precision::Bits53>{}, count);
 }
 
@@ -554,7 +554,7 @@ template <StreamDistribution Dist>
 
 /// Fill a contiguous buffer with raw 32-bit words from `stream` in a full-block
 /// loop with a single tail (bit-identical to `views::words(stream, out.size())`).
-inline void fill(std::span<std::uint32_t> out, Stream stream) noexcept {
+inline void fill(std::span<std::uint32_t> out, PhiloxStream stream) noexcept {
     constexpr std::size_t kBlock = 4U;
     std::size_t const full_blocks = out.size() / kBlock;
     std::size_t const rem = out.size() % kBlock;
@@ -574,7 +574,8 @@ inline void fill(std::span<std::uint32_t> out, Stream stream) noexcept {
 /// (`Uniform`, `Uniform53`, `Gaussian`, `Gaussian53`) in a full-block loop
 /// with a single tail (bit-identical to `views::samples(stream, dist, out.size())`).
 template <BlockDistribution Dist>
-void fill(std::span<typename Dist::result_type> out, Stream stream, Dist const& dist) noexcept {
+void fill(std::span<typename Dist::result_type> out, PhiloxStream stream,
+          Dist const& dist) noexcept {
     constexpr std::size_t kBlock = Dist::block_size;
     std::size_t const full_blocks = out.size() / kBlock;
     std::size_t const rem = out.size() % kBlock;
@@ -598,8 +599,8 @@ void fill(std::span<typename Dist::result_type> out, Stream stream, Dist const& 
 template <StreamDistribution Dist>
     requires(!BlockDistribution<Dist>)
 void fill(std::span<std::remove_cvref_t<std::invoke_result_t<Dist const&, PhiloxRng&>>> out,
-          Stream stream, Dist const& dist) {
-    Stream const base = stream.sample_base();
+          PhiloxStream stream, Dist const& dist) {
+    PhiloxStream const base = stream.sample_base();
     for (std::size_t i = 0U; i < out.size(); ++i) {
         PhiloxRng rng{base.with_substream(static_cast<std::uint64_t>(i))};
         out[i] = dist(rng);
