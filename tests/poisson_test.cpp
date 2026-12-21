@@ -367,6 +367,18 @@ void check_bits53_switch() {
     expect(!same(below), std::format("mean {}: Bits32 draws other counts than Bits53", below));
 }
 
+// Arrivals take single 32-bit words, so a Bits53 uniform drawn after an odd
+// number of them takes one word from this block and one from the next.
+void check_mixed_width_draws() {
+    PhiloxRng g{12345};
+    for (int i = 0; i < 3; ++i) {
+        expect(poisson(g, 1e-9, Precision::Bits53) == 0, "no arrival at a mean of 1e-9");
+    }
+    expect(g.position() == 3, "each arrival test takes one word");
+    expect(poisson(g, 1.0, Precision::Bits53) == 1, "pinned count from a straddling draw");
+    expect(g.position() == 7, "a straddling draw skips no word");
+}
+
 void check_poisson_object() {
     // Immutable Poisson<P> distribution object: create() factory, bit-identity
     // with poisson(), views::samples, and fill().
@@ -670,6 +682,7 @@ int main() {
     }
     check_counts_near_3_sigma();
     check_bits53_switch();
+    check_mixed_width_draws();
     check_poisson_object();
 
     // Means on both sides of each switch, up to photon counts of a million,

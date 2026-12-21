@@ -80,6 +80,11 @@ std::vector<std::int64_t> pe(hits.size());
 rng::fill(pe, pe_root, rng::Poisson{42.5});
 ```
 
+The views of words, uniforms and Gaussian deviates are borrowed ranges, so their
+iterators stay valid after the view is gone. `views::blocks`, `views::split` and
+`views::samples` of the other distributions are not: keep the view alive while
+you use its iterators.
+
 ### Domain separation and limits
 
 Each `PhiloxStream` addresses up to $2^{32}$ blocks ($2^{34}$ 32-bit words; use
@@ -150,7 +155,14 @@ distributions into composable immutable types:
 | `rng.gaussian(m, s)` | `rng.draw(Gaussian{m, s})` (or `pair()` / `fill()`) | Single draw bit-identical; paired `fill()`/`views::samples()` emits 2 deviates per Box–Muller |
 | `rng.gamma_wh(a, s)` | `rng.draw(GammaWH{a, s})` | Identical to 0.4.x unless both candidates of a retry pair reject (~1.6×10⁻⁵ of draws at $\alpha = 1$) |
 | `rng.beta_dist_approx(a, z)` | `rng.draw(BetaApprox{a, z})` | Uses one Box–Muller pair for both gamma inputs instead of two |
-| `poisson(rng, mean)` | `poisson(rng, mean)` or `rng.draw(Poisson{mean})` | New in 0.5.0; identical between free function and `Poisson` object |
+| `poisson(rng, mean)` | `poisson(rng, mean)` or `rng.draw(Poisson{mean})` | New in 0.5.0; identical between free function and `Poisson` object. Counts can differ from development versions of `main` when 53-bit draws follow an odd number of 32-bit draws |
+
+A 53-bit draw takes the next two words, even when they lie in different blocks;
+0.4.x skipped the last word of a block instead. The two differ once an odd
+number of 32-bit draws comes before a 53-bit one. This also applies to the
+`*53` distributions and to `poisson()`, which can mix both widths itself: below
+a mean of 10⁻⁴ it compares single words, and from 10⁴ on it always draws 53-bit
+uniforms.
 
 ## Reproducibility
 
