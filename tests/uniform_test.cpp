@@ -31,6 +31,19 @@ static_assert(FullWordGenerator<std::mt19937_64>);
 static_assert(!FullWordGenerator<std::minstd_rand>);    // [1, 2^31 - 2]
 static_assert(!FullWordGenerator<std::ranlux24_base>);  // 24-bit words
 
+// One 64-bit word is the same as its two halves, and a 32-bit word is refused.
+static_assert(SHiP::random::to_uniform53(0x123456789ABCDEF0ULL) ==
+              SHiP::random::to_uniform53(0x12345678U, 0x9ABCDEF0U));
+template <typename T>
+concept Uniform53Word = requires(T word) { SHiP::random::to_uniform53(word); };
+static_assert(Uniform53Word<std::uint64_t>);
+static_assert(!Uniform53Word<std::uint32_t>);
+
+#ifdef __cpp_lib_constexpr_cmath
+static_assert(SHiP::random::to_uniform(0x80000000U, -1.0, 3.0) == 1.0);
+static_assert(SHiP::random::to_uniform53(0x80000000U, 0U, -1.0, 3.0) == 1.0);
+#endif
+
 constexpr int kDraws = 10000;
 
 int failures = 0;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)

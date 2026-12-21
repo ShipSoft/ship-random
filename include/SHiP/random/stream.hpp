@@ -51,7 +51,7 @@ inline constexpr std::uint32_t kDefaultKeyHi = 0xBEEFCAFEU;
 }
 
 /// Convert a 4-word Philox block into four 32-bit uniforms in [lo, hi) via std::fma.
-[[nodiscard]] inline std::array<double, 4> to_uniforms(Block b, double lo, double hi) noexcept {
+[[nodiscard]] constexpr std::array<double, 4> to_uniforms(Block b, double lo, double hi) noexcept {
     double const span = hi - lo;
     return {std::fma(span, to_uniform(b[0]), lo), std::fma(span, to_uniform(b[1]), lo),
             std::fma(span, to_uniform(b[2]), lo), std::fma(span, to_uniform(b[3]), lo)};
@@ -63,7 +63,8 @@ inline constexpr std::uint32_t kDefaultKeyHi = 0xBEEFCAFEU;
 }
 
 /// Convert a 4-word Philox block into two 53-bit uniforms in [lo, hi) via std::fma.
-[[nodiscard]] inline std::array<double, 2> to_uniforms53(Block b, double lo, double hi) noexcept {
+[[nodiscard]] constexpr std::array<double, 2> to_uniforms53(Block b, double lo,
+                                                            double hi) noexcept {
     double const span = hi - lo;
     return {std::fma(span, to_uniform53(b[0], b[1]), lo),
             std::fma(span, to_uniform53(b[2], b[3]), lo)};
@@ -153,7 +154,7 @@ class PhiloxStream {
     }
 
     /// Evaluate a single 32-bit word at `word_index` in O(1).
-    /// Requires `word_index < (1ULL << 34)` (32-bit block counter period).
+    /// Requires `word_index < 2^34` (32-bit block counter period).
     [[nodiscard]] std::uint32_t word(std::uint64_t word_index) const noexcept {
         assert((word_index >> 2U) <= 0xFFFFFFFFULL);
         auto const b = block(static_cast<std::uint32_t>(word_index >> 2U));
@@ -171,7 +172,7 @@ class PhiloxStream {
     }
 
     /// 53-bit uniform in [0, 1) at `index` in O(1) (two words per draw).
-    /// Requires `index < (1ULL << 33)` (32-bit block counter period).
+    /// Requires `index < 2^33` (32-bit block counter period).
     [[nodiscard]] double uniform53_at(std::uint64_t index) const noexcept {
         assert((index >> 1U) <= 0xFFFFFFFFULL);
         auto const b = block(static_cast<std::uint32_t>(index >> 1U));
@@ -179,7 +180,7 @@ class PhiloxStream {
     }
 
     /// 53-bit uniform in [lo, hi) at `index` in O(1) via std::fma.
-    /// Requires `index < (1ULL << 33)` (32-bit block counter period).
+    /// Requires `index < 2^33` (32-bit block counter period).
     [[nodiscard]] double uniform53_at(std::uint64_t index, double lo, double hi) const noexcept {
         assert((index >> 1U) <= 0xFFFFFFFFULL);
         auto const b = block(static_cast<std::uint32_t>(index >> 1U));

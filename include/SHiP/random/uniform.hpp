@@ -16,6 +16,7 @@
 
 #include <SHiP/random/precision.hpp>
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 #include <limits>
 #include <random>
@@ -58,22 +59,31 @@ inline constexpr bool kWords32 = G::max() == std::numeric_limits<std::uint32_t>:
 
 /// Convert a single uniform 32-bit word into a double in [lo, hi). Uses
 /// std::fma so the result is bit-identical across architectures and flags.
-[[nodiscard]] inline double to_uniform(std::uint32_t word, double lo, double hi) noexcept {
+[[nodiscard]] constexpr double to_uniform(std::uint32_t word, double lo, double hi) noexcept {
     return std::fma(hi - lo, to_uniform(word), lo);
 }
+
+/// Convert the top 53 bits of a uniform 64-bit word into a double in [0, 1).
+/// Exact, with no rounding.
+[[nodiscard]] constexpr double to_uniform53(std::uint64_t word) noexcept {
+    return static_cast<double>(word >> 11U) * 0x1p-53;
+}
+
+/// A single 32-bit word does not hold 53 bits. Without this, it would widen to
+/// 64 bits and give a value below 2^-32.
+template <std::same_as<std::uint32_t> Word>
+double to_uniform53(Word word) = delete;
 
 /// Combine two consecutive uniform 32-bit words (`hi` first, `lo` second) into
 /// a full 53-bit double in [0, 1). Exact, with no rounding.
 [[nodiscard]] constexpr double to_uniform53(std::uint32_t hi, std::uint32_t lo) noexcept {
-    std::uint64_t const bits =
-        (static_cast<std::uint64_t>(hi) << 32U) | static_cast<std::uint64_t>(lo);
-    return static_cast<double>(bits >> 11U) * 0x1p-53;
+    return to_uniform53((static_cast<std::uint64_t>(hi) << 32U) | static_cast<std::uint64_t>(lo));
 }
 
 /// Combine two consecutive uniform 32-bit words into a 53-bit double in
 /// [lo_bound, hi_bound) via std::fma.
-[[nodiscard]] inline double to_uniform53(std::uint32_t hi, std::uint32_t lo, double lo_bound,
-                                         double hi_bound) noexcept {
+[[nodiscard]] constexpr double to_uniform53(std::uint32_t hi, std::uint32_t lo, double lo_bound,
+                                            double hi_bound) noexcept {
     return std::fma(hi_bound - lo_bound, to_uniform53(hi, lo), lo_bound);
 }
 
@@ -99,8 +109,7 @@ template <FullWordGenerator G>
         auto const lo = static_cast<std::uint32_t>(g());
         return to_uniform53(hi, lo);
     } else {
-        std::uint64_t const bits = g();
-        return static_cast<double>(bits >> 11U) * 0x1p-53;
+        return to_uniform53(static_cast<std::uint64_t>(g()));
     }
 }
 
