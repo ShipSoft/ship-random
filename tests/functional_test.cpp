@@ -123,6 +123,21 @@ static_assert(BoundedFunctionalView<decltype(rviews::samples(PhiloxStream{1},
 static_assert(
     UnboundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, CountingUniform{nullptr}))>);
 
+// A sampler that returns a reference to its own member: views must still
+// yield prvalues.
+struct ConstantRef {
+    double value = 1.5;
+    [[nodiscard]] double const& operator()(PhiloxRng& /*rng*/) const noexcept { return value; }
+};
+static_assert(StreamDistribution<ConstantRef>);
+static_assert(
+    std::same_as<
+        std::ranges::range_reference_t<decltype(rviews::samples(PhiloxStream{1}, ConstantRef{}))>,
+        double>);
+static_assert(std::same_as<std::ranges::range_reference_t<
+                               decltype(rviews::samples(PhiloxStream{1}, ConstantRef{}, 10))>,
+                           double>);
+
 int failures = 0;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
 void expect(bool ok, std::string_view msg) {

@@ -334,7 +334,7 @@ struct ChildSampleFn {
     PhiloxStream base{0U};
     Dist dist;
 
-    [[nodiscard]] decltype(auto) operator()(std::uint64_t index) const {
+    [[nodiscard]] auto operator()(std::uint64_t index) const {
         PhiloxRng rng{base.with_substream(index)};
         return dist(rng);
     }
