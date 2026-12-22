@@ -153,16 +153,16 @@ distributions into composable immutable types:
 | `rng.uniform()` / `rng.uniform(lo, hi)` | `uniform(rng)` / `rng.draw(Uniform{lo, hi})` | Bit-identical |
 | `rng.uniform53()` / `rng.uniform53(lo, hi)` | `uniform53(rng)` / `rng.draw(Uniform53{lo, hi})` | Bit-identical on unmixed streams; straddles blocks when mixed with 32-bit draws |
 | `rng.gaussian(m, s)` | `rng.draw(Gaussian{m, s})` (or `pair()` / `fill()`) | Single draw bit-identical; paired `fill()`/`views::samples()` emits 2 deviates per Box–Muller |
-| `rng.gamma_wh(a, s)` | `rng.draw(GammaWH{a, s})` | Identical to 0.4.x unless both candidates of a retry pair reject (~1.6×10⁻⁵ of draws at $\alpha = 1$) |
+| `rng.gamma_wh(a, s)` | `rng.draw(GammaWH{a, s})` | Identical to 0.4.x unless a retry's cosine candidate is rejected and its sine candidate accepted (~1.5×10⁻⁵ of draws at $\alpha = 1$) |
 | `rng.beta_dist_approx(a, z)` | `rng.draw(BetaApprox{a, z})` | Uses one Box–Muller pair for both gamma inputs instead of two |
-| `poisson(rng, mean)` | `poisson(rng, mean)` or `rng.draw(Poisson{mean})` | New in 0.5.0; identical between free function and `Poisson` object. Counts can differ from development versions of `main` when 53-bit draws follow an odd number of 32-bit draws |
+| `poisson(rng, mean)` | `poisson(rng, mean)` or `rng.draw(Poisson{mean})` | New in 0.5.0; identical between free function and `Poisson` object. Counts can differ from development versions of `main` when a 53-bit draw starts on the last word of a block |
 
 A 53-bit draw takes the next two words, even when they lie in different blocks;
-0.4.x skipped the last word of a block instead. The two differ once an odd
-number of 32-bit draws comes before a 53-bit one. This also applies to the
-`*53` distributions and to `poisson()`, which can mix both widths itself: below
-a mean of 10⁻⁴ it compares single words, and from 10⁴ on it always draws 53-bit
-uniforms.
+0.4.x skipped the last word of a block instead. The two differ only when a
+53-bit draw starts on the last word of a block, which takes an odd number of
+32-bit draws before it. This also applies to the `*53` distributions and to
+`poisson()`, which can mix both widths itself: below a mean of 10⁻⁴ it compares
+single words, and from 10⁴ on it always draws 53-bit uniforms.
 
 ## Reproducibility
 
