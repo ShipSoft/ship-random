@@ -123,6 +123,21 @@ static_assert(BoundedFunctionalView<decltype(rviews::samples(PhiloxStream{1},
 static_assert(
     UnboundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, CountingUniform{nullptr}))>);
 
+// Views copy block results inside noexcept functions, so a result type whose
+// copies can throw must not satisfy the concept.
+struct ThrowingCopy {
+    ThrowingCopy() = default;
+    ThrowingCopy(ThrowingCopy const& /*other*/) noexcept(false) {}
+    ThrowingCopy& operator=(ThrowingCopy const& /*other*/) noexcept(false) { return *this; }
+};
+struct ThrowingCopyBlock {
+    using result_type = ThrowingCopy;
+    static constexpr std::size_t block_size = 4U;
+    [[nodiscard]] std::array<ThrowingCopy, 4> eval_block(Block b) const noexcept;
+    [[nodiscard]] static ThrowingCopy at(PhiloxStream s, std::uint64_t index) noexcept;
+};
+static_assert(!BlockDistribution<ThrowingCopyBlock>);
+
 // A sampler that returns a reference to its own member: views must still
 // yield prvalues.
 struct ConstantRef {
