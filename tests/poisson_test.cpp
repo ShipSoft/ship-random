@@ -48,6 +48,9 @@ constexpr int kDraws = 100000;
 
 int failures = 0;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
+// Tolerance checks below are written as !(|got - want| <= tol), so that a NaN
+// fails them.
+
 void expect(bool ok, std::string_view what) {
     if (!ok) {
         std::println("FAILED: {}", what);
@@ -71,7 +74,7 @@ void check_log_factorial() {
     auto const check = [](std::int64_t k) {
         double const got = SHiP::random::detail::log_factorial(k);
         double const want = reference_log_factorial(k);
-        if (std::abs(got - want) > 1e-12 * std::max(1.0, std::abs(want))) {
+        if (!(std::abs(got - want) <= 1e-12 * std::max(1.0, std::abs(want)))) {
             std::println("FAILED: log_factorial({}) = {:a}, lgamma gives {:a}", k, got, want);
             ++failures;
         }
@@ -101,7 +104,7 @@ void check_log_poisson_probability_against_reference() {
             double const want = log_pmf(k, mean);
             auto const kd = static_cast<double>(k);
             double const tol = 1e-12 * ((kd * std::log(mean)) + mean + 1.0);
-            if (std::abs(got - want) > tol) {
+            if (!(std::abs(got - want) <= tol)) {
                 std::println("FAILED: log_poisson_probability({}, {}) = {}, reference {}", k, mean,
                              got, want);
                 ++failures;
@@ -121,7 +124,7 @@ void check_log_poisson_probability_at_large_means() {
             double const got =
                 log_poisson_probability(k + 1, mean) - log_poisson_probability(k, mean);
             double const want = std::log1p((mean - (kd + 1.0)) / (kd + 1.0));
-            if (std::abs(got - want) > 1e-9) {
+            if (!(std::abs(got - want) <= 1e-9)) {
                 std::println("FAILED: mean {}, k {}: log p(k+1) - log p(k) = {}, expected {}", mean,
                              k, got, want);
                 ++failures;
@@ -131,7 +134,7 @@ void check_log_poisson_probability_at_large_means() {
         double const got = log_poisson_probability(mode, mean);
         double const want =
             -(0.5 * std::log(2.0 * std::numbers::pi * mean)) - (1.0 / (12.0 * mean));
-        if (std::abs(got - want) > 1e-12) {
+        if (!(std::abs(got - want) <= 1e-12)) {
             std::println("FAILED: log_poisson_probability({}, {}) = {}, expected {}", mode, mean,
                          got, want);
             ++failures;
@@ -255,7 +258,7 @@ void check_small_mean_probability(double mean, std::uint32_t seed) {
     }
     double const got = nonzero * 0x1p-32 / kSecond;
     double const want = -std::expm1(-mean);
-    if (std::abs(got - want) > 0.01 * want) {
+    if (!(std::abs(got - want) <= 0.01 * want)) {
         std::println("FAILED: mean {}: P(k >= 1) = {:.6g}, expected {:.6g}", mean, got, want);
         ++failures;
     }
@@ -510,11 +513,11 @@ void check_moments(Case const& c, Sample const& sample) {
     double const sample_var = (sample.sum_sq - (n * offset * offset)) / (n - 1.0);
     double const mean_sigma = std::sqrt(c.mean / n);
     double const var_sigma = std::sqrt((c.mean + (2.0 * c.mean * c.mean)) / n);
-    if (std::abs(sample_mean - c.mean) > 5.0 * mean_sigma) {
+    if (!(std::abs(sample_mean - c.mean) <= 5.0 * mean_sigma)) {
         std::println("FAILED: mean {} {}: sample mean {}", c.mean, label(c), sample_mean);
         ++failures;
     }
-    if (std::abs(sample_var - c.mean) > 5.0 * var_sigma) {
+    if (!(std::abs(sample_var - c.mean) <= 5.0 * var_sigma)) {
         std::println("FAILED: mean {} {}: sample variance {}", c.mean, label(c), sample_var);
         ++failures;
     }

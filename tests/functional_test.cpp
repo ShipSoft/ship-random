@@ -642,12 +642,13 @@ void check_statistical_moments() {
         double const mean_tol = 5.0 * std::sqrt(want_var / n);
         // Loose 6-sigma bound on variance (normal-like kurtosis upper bound).
         double const var_tol = 6.0 * want_var * std::sqrt(3.0 / n);
-        if (std::abs(mean - want_mean) > mean_tol) {
+        // Written as !(... <= tol) so that a NaN fails the check.
+        if (!(std::abs(mean - want_mean) <= mean_tol)) {
             std::println("FAILED: {} mean = {}, expected {} +/- {}", name, mean, want_mean,
                          mean_tol);
             ++failures;
         }
-        if (std::abs(var - want_var) > var_tol) {
+        if (!(std::abs(var - want_var) <= var_tol)) {
             std::println("FAILED: {} var = {}, expected {} +/- {}", name, var, want_var, var_tol);
             ++failures;
         }

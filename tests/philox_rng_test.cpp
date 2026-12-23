@@ -46,7 +46,8 @@ int check(char const* name, std::span<double const> expected, std::invocable aut
     int failures = 0;
     for (auto const [i, want] : std::views::enumerate(expected)) {
         double const got = draw();
-        if (std::abs(got - want) > rel_tol * std::abs(want)) {
+        // !(... <= tol), so that a NaN fails the check.
+        if (!(std::abs(got - want) <= rel_tol * std::abs(want))) {
             std::println("{}[{}]: got {:a}, expected {:a}", name, i, got, want);
             ++failures;
         }
