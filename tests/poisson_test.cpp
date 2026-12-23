@@ -17,6 +17,7 @@
 
 #include <SHiP/random/philox_rng.hpp>
 #include <SHiP/random/poisson.hpp>
+#include <SHiP/random/views.hpp>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -47,6 +48,9 @@ constexpr int kDraws = 100000;
 
 int failures = 0;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
+// Tolerance checks below are written as !(|got - want| <= tol), so that a NaN
+// fails them.
+
 void expect(bool ok, std::string_view what) {
     if (!ok) {
         std::println("FAILED: {}", what);
@@ -70,7 +74,7 @@ void check_log_factorial() {
     auto const check = [](std::int64_t k) {
         double const got = SHiP::random::detail::log_factorial(k);
         double const want = reference_log_factorial(k);
-        if (std::abs(got - want) > 1e-12 * std::max(1.0, std::abs(want))) {
+        if (!(std::abs(got - want) <= 1e-12 * std::max(1.0, std::abs(want)))) {
             std::println("FAILED: log_factorial({}) = {:a}, lgamma gives {:a}", k, got, want);
             ++failures;
         }
@@ -100,7 +104,7 @@ void check_log_poisson_probability_against_reference() {
             double const want = log_pmf(k, mean);
             auto const kd = static_cast<double>(k);
             double const tol = 1e-12 * ((kd * std::log(mean)) + mean + 1.0);
-            if (std::abs(got - want) > tol) {
+            if (!(std::abs(got - want) <= tol)) {
                 std::println("FAILED: log_poisson_probability({}, {}) = {}, reference {}", k, mean,
                              got, want);
                 ++failures;
@@ -120,7 +124,7 @@ void check_log_poisson_probability_at_large_means() {
             double const got =
                 log_poisson_probability(k + 1, mean) - log_poisson_probability(k, mean);
             double const want = std::log1p((mean - (kd + 1.0)) / (kd + 1.0));
-            if (std::abs(got - want) > 1e-9) {
+            if (!(std::abs(got - want) <= 1e-9)) {
                 std::println("FAILED: mean {}, k {}: log p(k+1) - log p(k) = {}, expected {}", mean,
                              k, got, want);
                 ++failures;
@@ -130,7 +134,7 @@ void check_log_poisson_probability_at_large_means() {
         double const got = log_poisson_probability(mode, mean);
         double const want =
             -(0.5 * std::log(2.0 * std::numbers::pi * mean)) - (1.0 / (12.0 * mean));
-        if (std::abs(got - want) > 1e-12) {
+        if (!(std::abs(got - want) <= 1e-12)) {
             std::println("FAILED: log_poisson_probability({}, {}) = {}, expected {}", mode, mean,
                          got, want);
             ++failures;
@@ -254,7 +258,7 @@ void check_small_mean_probability(double mean, std::uint32_t seed) {
     }
     double const got = nonzero * 0x1p-32 / kSecond;
     double const want = -std::expm1(-mean);
-    if (std::abs(got - want) > 0.01 * want) {
+    if (!(std::abs(got - want) <= 0.01 * want)) {
         std::println("FAILED: mean {}: P(k >= 1) = {:.6g}, expected {:.6g}", mean, got, want);
         ++failures;
     }
@@ -366,6 +370,69 @@ void check_bits53_switch() {
     expect(!same(below), std::format("mean {}: Bits32 draws other counts than Bits53", below));
 }
 
+// Arrivals take single 32-bit words, so a Bits53 uniform drawn after an odd
+// number of them takes one word from this block and one from the next.
+void check_mixed_width_draws() {
+    PhiloxRng g{12345};
+    for (int i = 0; i < 3; ++i) {
+        expect(poisson(g, 1e-9, Precision::Bits53) == 0, "no arrival at a mean of 1e-9");
+    }
+    expect(g.position() == 3, "each arrival test takes one word");
+    expect(poisson(g, 1.0, Precision::Bits53) == 1, "pinned count from a straddling draw");
+    expect(g.position() == 7, "a straddling draw skips no word");
+}
+
+void check_poisson_object() {
+    // Immutable Poisson<P> distribution object: create() factory, bit-identity
+    // with poisson(), views::samples, and fill().
+    using SHiP::random::DistributionError;
+    using SHiP::random::PhiloxStream;
+    using SHiP::random::Poisson;
+    using SHiP::random::Poisson53;
+
+    auto const bad_neg = Poisson<>::create(-0.5);
+    expect(!bad_neg && bad_neg.error() == DistributionError::InvalidMean,
+           "Poisson::create(-0.5) returns InvalidMean");
+    auto const bad_nan = Poisson<>::create(std::numeric_limits<double>::quiet_NaN());
+    expect(!bad_nan && bad_nan.error() == DistributionError::InvalidMean,
+           "Poisson::create(NaN) returns InvalidMean");
+    auto const bad_big = Poisson53::create(2.0 * kMaxPoissonMean);
+    expect(!bad_big && bad_big.error() == DistributionError::InvalidMean,
+           "Poisson53::create(>max) returns InvalidMean");
+
+    auto const ok = Poisson<>::create(42.5);
+    expect(ok.has_value() && ok->mean() == 42.5, "Poisson::create(42.5) succeeds");
+
+    for (double const mean : {0.0, 3.7, 250.0}) {
+        PhiloxRng a{99, 0x50495353, 1};
+        PhiloxRng b{99, 0x50495353, 1};
+        Poisson const dist{mean};
+        for (int i = 0; i < 200; ++i) {
+            expect(dist(a) == poisson(b, mean), "Poisson(rng) matches poisson(rng, mean)");
+        }
+        PhiloxRng c{99, 0x50495353, 2};
+        PhiloxRng d{99, 0x50495353, 2};
+        Poisson53 const dist53{mean};
+        for (int i = 0; i < 200; ++i) {
+            expect(dist53(c) == poisson(d, mean, Precision::Bits53),
+                   "Poisson53(rng) matches poisson(rng, mean, Bits53)");
+        }
+    }
+
+    PhiloxStream const s{2026, 0x50495353, 42};
+    Poisson const pdist{25.0};
+    constexpr std::size_t kCount = 64;
+    std::vector<std::int64_t> filled(kCount);
+    SHiP::random::fill(filled, s, pdist);
+    auto const view = SHiP::random::views::samples(s, pdist, kCount);
+    for (std::size_t i = 0; i < kCount; ++i) {
+        expect(filled[i] == view[static_cast<std::ptrdiff_t>(i)],
+               "fill(Poisson) matches views::samples(Poisson)");
+    }
+    PhiloxRng cursor{s};
+    expect(pdist.from(s) == pdist(cursor), "Poisson::from(stream) matches cursor");
+}
+
 // The generators drawn from: PhiloxRng, and two standard engines that any
 // standard library implements the same way, with 32-bit and 64-bit words.
 enum class Engine : std::uint8_t { Philox, Mt19937, Mt19937_64 };
@@ -446,11 +513,11 @@ void check_moments(Case const& c, Sample const& sample) {
     double const sample_var = (sample.sum_sq - (n * offset * offset)) / (n - 1.0);
     double const mean_sigma = std::sqrt(c.mean / n);
     double const var_sigma = std::sqrt((c.mean + (2.0 * c.mean * c.mean)) / n);
-    if (std::abs(sample_mean - c.mean) > 5.0 * mean_sigma) {
+    if (!(std::abs(sample_mean - c.mean) <= 5.0 * mean_sigma)) {
         std::println("FAILED: mean {} {}: sample mean {}", c.mean, label(c), sample_mean);
         ++failures;
     }
-    if (std::abs(sample_var - c.mean) > 5.0 * var_sigma) {
+    if (!(std::abs(sample_var - c.mean) <= 5.0 * var_sigma)) {
         std::println("FAILED: mean {} {}: sample variance {}", c.mean, label(c), sample_var);
         ++failures;
     }
@@ -618,6 +685,8 @@ int main() {
     }
     check_counts_near_3_sigma();
     check_bits53_switch();
+    check_mixed_width_draws();
+    check_poisson_object();
 
     // Means on both sides of each switch, up to photon counts of a million,
     // and on to the largest mean; then the standard engines. From 1e4 on,

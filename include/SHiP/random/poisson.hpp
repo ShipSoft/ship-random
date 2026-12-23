@@ -7,16 +7,20 @@
 /// words fill 32 or 64 bits.
 ///
 /// std::poisson_distribution leaves its algorithm to the standard library, so
-/// libstdc++ and libc++ draw different counts from the same words. poisson()
-/// fixes both the algorithm and, through uniform.hpp, the conversion of words
-/// into uniforms.
+/// libstdc++ and libc++ draw different counts from the same words. `Poisson<P>`
+/// and `poisson()` fix both the algorithm and, through uniform.hpp, the
+/// conversion of words into uniforms. `Poisson<P>` additionally precomputes
+/// the Knuth threshold or Hörmann PTRS constants once at construction.
 
 #pragma once
 
+#include <SHiP/random/philox_rng.hpp>
+#include <SHiP/random/stream.hpp>
 #include <SHiP/random/uniform.hpp>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <expected>
 #include <stdexcept>
 
 namespace SHiP::random {
@@ -26,7 +30,7 @@ namespace SHiP::random {
 // same words could give different counts on different machines. std::fma
 // rounds once everywhere.
 
-/// Largest mean poisson() accepts. Up to here, every count it can return is an
+/// Largest mean Poisson accepts. Up to here, every count it can return is an
 /// integer that a double holds exactly.
 inline constexpr double kMaxPoissonMean = 1e15;
 
@@ -54,11 +58,12 @@ inline constexpr double kArrivalsBelowMean = 1e-4;
 inline constexpr double kBits53FromMean = 1e4;
 
 inline constexpr double kHalfLog2Pi = 0.91893853320467274178;  // log(2π) / 2
+inline constexpr double kPoissonPtrsThreshold = 10.0;
 
 /// The sum over n = 1 ... 10 of B_2n / (2n (2n - 1)) / x^(2n - 2): divided by
 /// x, it is what Stirling's formula for log Γ(x) misses. Ten terms keep the
 /// error near 1e-17 from x = 7 on.
-inline double stirling_series(double x) {
+inline double stirling_series(double x) noexcept {
     // B_2n / (2n (2n - 1)) for n = 1 ... 10.
     constexpr std::array<double, 10> kStirling{
         1.0 / 12.0,         -1.0 / 360.0,         1.0 / 1260.0, -1.0 / 1680.0,
@@ -78,7 +83,7 @@ inline double stirling_series(double x) {
 /// arguments below 7 first shifted up by Γ(x) = Γ(x + 1) / x. std::lgamma
 /// would do, but glibc's writes the global signgam and so is not safe to call
 /// from several threads.
-inline double log_factorial(std::int64_t k) {
+inline double log_factorial(std::int64_t k) noexcept {
     if (k < 2) {
         return 0.0;  // 0! = 1! = 1
     }
@@ -97,7 +102,7 @@ inline double log_factorial(std::int64_t k) {
 /// formula for k!, for k ≥ 1. It is small (1/(12k) and falling), and from
 /// k = 7 on it comes from the series directly, not as a difference of two
 /// large numbers.
-inline double stirling_error(std::int64_t k) {
+inline double stirling_error(std::int64_t k) noexcept {
     auto const kd = static_cast<double>(k);
     if (k >= 7) {
         return stirling_series(kd) / kd;
@@ -110,7 +115,7 @@ inline double stirling_error(std::int64_t k) {
 /// is summed as (x - m) v + 2 x (v^3/3 + v^5/5 + ...) with v = (x - m) / (x + m)
 /// (C. Loader, "Fast and accurate computation of binomial probabilities",
 /// 2000, the method of R's dpois).
-inline double poisson_deviance(double x, double m) {
+inline double poisson_deviance(double x, double m) noexcept {
     if (std::abs(x - m) >= 0.1 * (x + m)) {
         return std::fma(x, std::log(x / m), m - x);
     }
@@ -135,7 +140,7 @@ inline double poisson_deviance(double x, double m) {
 /// term is small near the mode, so it stays accurate up to means of 1e15,
 /// where k log(mean) - mean - log(k!) would subtract numbers near 3.5e16 whose
 /// doubles are 4 apart.
-inline double log_poisson_probability(std::int64_t k, double mean) {
+inline double log_poisson_probability(std::int64_t k, double mean) noexcept {
     if (k == 0) {
         return -mean;
     }
@@ -182,66 +187,147 @@ std::int64_t poisson_arrivals(G& g, double mean, Precision precision) {
     return count;
 }
 
-// Knuth's method: the number of uniforms multiplied before the product falls
-// to exp(-mean) or below, less one.
-template <FullWordGenerator G>
-std::int64_t poisson_multiplication(G& g, double mean, Precision precision) {
-    double const threshold = std::exp(-mean);
-    std::int64_t count = 0;
-    double product = uniform(g, precision);
-    while (product > threshold) {
-        ++count;
-        product *= uniform(g, precision);
-    }
-    return count;
-}
-
-// Hörmann's PTRS, valid for mean >= 10; the constants are from the paper.
-template <FullWordGenerator G>
-std::int64_t poisson_ptrs(G& g, double mean, Precision precision) {
-    double const b = std::fma(2.53, std::sqrt(mean), 0.931);
-    double const a = std::fma(0.02483, b, -0.059);
-    double const log_inv_alpha = std::log(1.1239 + (1.1328 / (b - 3.4)));
-    double const v_r = 0.9277 - (3.6224 / (b - 2.0));
-    // Candidates above this are not integers a double holds exactly. Their
-    // probability is below 1e-300 for every allowed mean, so they are rejected
-    // rather than tested.
-    constexpr double kMaxCount = 9.0e15;
-
-    while (true) {
-        double const u = uniform(g, precision) - 0.5;
-        double const v = uniform(g, precision);
-        double const us = 0.5 - std::abs(u);
-        if (us == 0.0) {
-            continue;  // u = -0.5 maps to -infinity; skip the division by zero
-        }
-        double const candidate = std::floor(std::fma((2.0 * a / us) + b, u, mean + 0.43));
-        // Never NaN: us > 0, so every term above is finite.
-        if (candidate < 0.0 || candidate > kMaxCount) {
-            continue;
-        }
-        auto const k = static_cast<std::int64_t>(candidate);
-        if (us >= 0.07 && v <= v_r) {
-            return k;  // squeeze: accepted without a log
-        }
-        if (us < 0.013 && v > us) {
-            continue;
-        }
-        // log(v) is -inf for v = 0, which always accepts.
-        double const lhs = std::log(v) + log_inv_alpha - std::log((a / (us * us)) + b);
-        double const rhs = log_poisson_probability(k, mean);
-        if (lhs <= rhs) {
-            return k;
-        }
-    }
-}
-
 }  // namespace detail
 
+/// Immutable, precomputed Poisson distribution for any mean in
+/// `[0, kMaxPoissonMean]` with compile-time uniform precision `P`.
+///
+/// Precomputes `exp(-mean)` (Knuth multiplication, `1e-4 <= mean < 10`) or
+/// Hörmann's PTRS constants (`mean >= 10`) once at construction. Below a mean
+/// of 1e-4 it counts arrivals, and from 1e4 on PTRS draws 53-bit uniforms
+/// whatever `P` is, as poisson() does. Every draw is `const`, thread-safe, and
+/// bit-identical to `poisson(g, mean, P)`.
+template <Precision P = Precision::Bits32>
+class Poisson {
+   public:
+    using result_type = std::int64_t;
+    static constexpr Precision precision = P;
+
+    /// Construct and validate `mean` in `[0, kMaxPoissonMean]`. Throws
+    /// `std::invalid_argument` for a negative, non-finite, or larger mean.
+    explicit Poisson(double mean) : Poisson{UncheckedTag{}, validated_mean(mean)} {}
+
+    /// Non-throwing monadic factory validating `mean` in `[0, kMaxPoissonMean]`.
+    [[nodiscard]] static std::expected<Poisson, DistributionError> create(double mean) noexcept {
+        if (std::isnan(mean) || mean < 0.0 || mean > kMaxPoissonMean) {
+            return std::unexpected{DistributionError::InvalidMean};
+        }
+        return Poisson{UncheckedTag{}, mean};
+    }
+
+    [[nodiscard]] constexpr double mean() const noexcept { return mean_; }
+
+    /// Draw one exact Poisson count from any `FullWordGenerator`.
+    template <FullWordGenerator G>
+    [[nodiscard]] std::int64_t operator()(G& g) const noexcept(noexcept(g())) {
+        if (mean_ == 0.0) {
+            return 0;
+        }
+        if (mean_ < detail::kArrivalsBelowMean) {
+            return detail::poisson_arrivals(g, mean_, P);
+        }
+        if (mean_ < detail::kPoissonPtrsThreshold) {
+            return draw_multiplication(g);
+        }
+        if (mean_ >= detail::kBits53FromMean) {
+            return draw_ptrs<Precision::Bits53>(g);
+        }
+        return draw_ptrs<P>(g);
+    }
+
+    /// Draw one Poisson count purely from an immutable `PhiloxStream`.
+    [[nodiscard]] std::int64_t from(PhiloxStream s) const noexcept {
+        PhiloxRng rng{s};
+        return (*this)(rng);
+    }
+
+    [[nodiscard]] friend constexpr bool operator==(Poisson const&,
+                                                   Poisson const&) noexcept = default;
+
+   private:
+    struct UncheckedTag {};
+
+    static double validated_mean(double mean) {
+        if (std::isnan(mean) || mean < 0.0 || mean > kMaxPoissonMean) {
+            throw std::invalid_argument(
+                "SHiP::random::poisson: the mean must be finite and in [0, 1e15].");
+        }
+        return mean;
+    }
+
+    Poisson(UncheckedTag /*tag*/, double mean) noexcept : mean_{mean} {
+        if (mean_ > 0.0 && mean_ < detail::kPoissonPtrsThreshold) {
+            threshold_ = std::exp(-mean_);
+        } else if (mean_ >= detail::kPoissonPtrsThreshold) {
+            b_ = std::fma(2.53, std::sqrt(mean_), 0.931);
+            a_ = std::fma(0.02483, b_, -0.059);
+            log_inv_alpha_ = std::log(1.1239 + (1.1328 / (b_ - 3.4)));
+            v_r_ = 0.9277 - (3.6224 / (b_ - 2.0));
+        }
+    }
+
+    template <FullWordGenerator G>
+    [[nodiscard]] std::int64_t draw_multiplication(G& g) const noexcept(noexcept(g())) {
+        std::int64_t count = 0;
+        double product = uniform<P>(g);
+        while (product > threshold_) {
+            ++count;
+            product *= uniform<P>(g);
+        }
+        return count;
+    }
+
+    template <Precision Q, FullWordGenerator G>
+    [[nodiscard]] std::int64_t draw_ptrs(G& g) const noexcept(noexcept(g())) {
+        // Candidates above this are not integers a double holds exactly. Their
+        // probability is below 1e-300 for every allowed mean, so they are
+        // rejected rather than tested.
+        constexpr double kMaxCount = 9.0e15;
+
+        while (true) {
+            double const u = uniform<Q>(g) - 0.5;
+            double const v = uniform<Q>(g);
+            double const us = 0.5 - std::abs(u);
+            if (us == 0.0) {
+                continue;  // u = -0.5 maps to -infinity; skip the division by zero
+            }
+            double const candidate = std::floor(std::fma((2.0 * a_ / us) + b_, u, mean_ + 0.43));
+            // Never NaN: us > 0, so every term above is finite.
+            if (candidate < 0.0 || candidate > kMaxCount) {
+                continue;
+            }
+            auto const k = static_cast<std::int64_t>(candidate);
+            if (us >= 0.07 && v <= v_r_) {
+                return k;  // squeeze: accepted without a log
+            }
+            if (us < 0.013 && v > us) {
+                continue;
+            }
+            // log(v) is -inf for v = 0, which always accepts.
+            double const lhs = std::log(v) + log_inv_alpha_ - std::log((a_ / (us * us)) + b_);
+            double const rhs = detail::log_poisson_probability(k, mean_);
+            if (lhs <= rhs) {
+                return k;
+            }
+        }
+    }
+
+    double mean_ = 0.0;
+    double threshold_ = 0.0;  // exp(-mean) when 0 < mean < 10
+    double b_ = 0.0;          // PTRS constants when mean >= 10
+    double a_ = 0.0;
+    double log_inv_alpha_ = 0.0;
+    double v_r_ = 0.0;
+};
+
+Poisson(double) -> Poisson<Precision::Bits32>;
+
+/// 53-bit exact Poisson distribution.
+using Poisson53 = Poisson<Precision::Bits53>;
+
 /// Poisson deviate with the given mean, drawn from the Poisson distribution
-/// itself rather than an approximation to it (such as a Gaussian at large
-/// means), for every mean in [0, kMaxPoissonMean]. Throws
-/// std::invalid_argument for a negative, non-finite or larger mean.
+/// itself rather than an approximation to it, for every mean in
+/// `[0, kMaxPoissonMean]`. Throws `std::invalid_argument` outside that range.
 ///
 /// `g` is a generator whose words fill 32 or 64 bits (FullWordGenerator):
 /// PhiloxRng, std::mt19937, std::mt19937_64 and the like, but not
@@ -272,25 +358,15 @@ std::int64_t poisson_ptrs(G& g, double mean, Precision precision) {
 /// The algorithms go through std::exp or std::log, so a different maths
 /// library could in principle return a neighbouring count, when a comparison
 /// falls within the last bit.
+///
+/// For repeated draws at the same mean, prefer constructing `Poisson{mean}`
+/// once to avoid recomputing the setup constants on each call.
 template <FullWordGenerator G>
 [[nodiscard]] std::int64_t poisson(G& g, double mean, Precision precision = Precision::Bits32) {
-    if (std::isnan(mean) || mean < 0.0 || mean > kMaxPoissonMean) {
-        throw std::invalid_argument(
-            "SHiP::random::poisson: the mean must be finite and in [0, 1e15].");
+    if (precision == Precision::Bits53) {
+        return Poisson<Precision::Bits53>{mean}(g);
     }
-    if (mean == 0.0) {
-        return 0;
-    }
-    if (mean < detail::kArrivalsBelowMean) {
-        return detail::poisson_arrivals(g, mean, precision);
-    }
-    if (mean < 10.0) {
-        return detail::poisson_multiplication(g, mean, precision);
-    }
-    if (mean >= detail::kBits53FromMean) {
-        precision = Precision::Bits53;
-    }
-    return detail::poisson_ptrs(g, mean, precision);
+    return Poisson<Precision::Bits32>{mean}(g);
 }
 
 }  // namespace SHiP::random

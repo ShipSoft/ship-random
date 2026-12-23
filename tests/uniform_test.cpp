@@ -2,12 +2,14 @@
 //
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// Checks the free uniform draws of uniform.hpp: which generators they accept,
-// that they reproduce PhiloxRng's own uniform() and uniform53(), also when the
-// two are interleaved, and that they turn the words of 32-bit and 64-bit
-// standard engines into exactly the doubles the header documents.
+// Checks the free uniform draws of uniform.hpp and Uniform / Uniform53: which
+// generators FullWordGenerator accepts, that they reproduce PhiloxStream::uniform_at
+// and PhiloxStream::uniform53_at bit-for-bit, and that they turn the words of 32-bit
+// and 64-bit standard engines into exactly the doubles the header documents.
 
+#include <SHiP/random/distributions.hpp>
 #include <SHiP/random/philox_rng.hpp>
+#include <SHiP/random/stream.hpp>
 #include <SHiP/random/uniform.hpp>
 #include <cstdint>
 #include <print>
@@ -18,13 +20,29 @@ namespace {
 
 using SHiP::random::FullWordGenerator;
 using SHiP::random::PhiloxRng;
+using SHiP::random::PhiloxStream;
 using SHiP::random::Precision;
+using SHiP::random::Uniform;
+using SHiP::random::Uniform53;
 
 static_assert(FullWordGenerator<PhiloxRng>);
 static_assert(FullWordGenerator<std::mt19937>);
 static_assert(FullWordGenerator<std::mt19937_64>);
 static_assert(!FullWordGenerator<std::minstd_rand>);    // [1, 2^31 - 2]
 static_assert(!FullWordGenerator<std::ranlux24_base>);  // 24-bit words
+
+// One 64-bit word is the same as its two halves, and a 32-bit word is refused.
+static_assert(SHiP::random::to_uniform53(0x123456789ABCDEF0ULL) ==
+              SHiP::random::to_uniform53(0x12345678U, 0x9ABCDEF0U));
+template <typename T>
+concept Uniform53Word = requires(T word) { SHiP::random::to_uniform53(word); };
+static_assert(Uniform53Word<std::uint64_t>);
+static_assert(!Uniform53Word<std::uint32_t>);
+
+#ifdef __cpp_lib_constexpr_cmath
+static_assert(SHiP::random::to_uniform(0x80000000U, -1.0, 3.0) == 1.0);
+static_assert(SHiP::random::to_uniform53(0x80000000U, 0U, -1.0, 3.0) == 1.0);
+#endif
 
 constexpr int kDraws = 10000;
 
@@ -37,35 +55,36 @@ void expect_equal(std::string_view what, int i, double got, double want) {
     }
 }
 
-// The same seed through the free function and the member, bit for bit.
+// The same seed through free functions, PhiloxStream random-access, and Uniform objects.
 void check_philox() {
-    PhiloxRng free32{7, 0xC0FFEE, 3};
-    PhiloxRng member32{7, 0xC0FFEE, 3};
-    PhiloxRng free53{7, 0xC0FFEE, 3};
-    PhiloxRng member53{7, 0xC0FFEE, 3};
-    PhiloxRng by_precision{7, 0xC0FFEE, 3};
-    PhiloxRng reference{7, 0xC0FFEE, 3};
-    for (int i = 0; i < kDraws; ++i) {
-        expect_equal("uniform(philox)", i, SHiP::random::uniform(free32), member32.uniform());
-        expect_equal("uniform53(philox)", i, SHiP::random::uniform53(free53), member53.uniform53());
-        expect_equal("uniform(philox, Bits53)", i,
-                     SHiP::random::uniform(by_precision, Precision::Bits53), reference.uniform53());
-    }
-}
+    PhiloxStream const stream{7, 0xC0FFEE, 3};
+    PhiloxRng free32{stream};
+    PhiloxRng dist32{stream};
+    PhiloxRng free53{stream};
+    PhiloxRng dist53{stream};
+    PhiloxRng by_precision32{stream};
+    PhiloxRng by_precision53{stream};
+    PhiloxRng compile_time32{stream};
+    PhiloxRng compile_time53{stream};
+    constexpr Uniform u32{};
+    constexpr Uniform53 u53{};
 
-// Free and member draws interleaved, one word then two: every third draw is
-// a 53-bit one with one word left in the Philox block, which the member skips.
-// The free uniform53 must skip it too.
-void check_philox_interleaved() {
-    PhiloxRng free{11, 0xC0FFEE, 5};
-    PhiloxRng member{11, 0xC0FFEE, 5};
     for (int i = 0; i < kDraws; ++i) {
-        expect_equal("interleaved uniform(philox)", i, SHiP::random::uniform(free),
-                     member.uniform());
-        expect_equal("interleaved uniform53(philox)", i, SHiP::random::uniform53(free),
-                     member.uniform53());
-        expect_equal("interleaved uniform(philox, Bits53)", i,
-                     SHiP::random::uniform(free, Precision::Bits53), member.uniform53());
+        auto const idx = static_cast<std::uint64_t>(i);
+        double const want32 = stream.uniform_at(idx);
+        double const want53 = stream.uniform53_at(idx);
+        expect_equal("uniform(philox)", i, SHiP::random::uniform(free32), want32);
+        expect_equal("Uniform(philox)", i, u32(dist32), want32);
+        expect_equal("uniform(philox, Bits32)", i,
+                     SHiP::random::uniform(by_precision32, Precision::Bits32), want32);
+        expect_equal("uniform<Bits32>(philox)", i,
+                     SHiP::random::uniform<Precision::Bits32>(compile_time32), want32);
+        expect_equal("uniform53(philox)", i, SHiP::random::uniform53(free53), want53);
+        expect_equal("Uniform53(philox)", i, u53(dist53), want53);
+        expect_equal("uniform(philox, Bits53)", i,
+                     SHiP::random::uniform(by_precision53, Precision::Bits53), want53);
+        expect_equal("uniform<Bits53>(philox)", i,
+                     SHiP::random::uniform<Precision::Bits53>(compile_time53), want53);
     }
 }
 
@@ -101,7 +120,6 @@ void check_64_bit_words(std::uint64_t seed) {
 
 int main() {
     check_philox();
-    check_philox_interleaved();
     check_32_bit_words(12345);
     check_64_bit_words(12345);
     if (failures == 0) {
