@@ -33,15 +33,20 @@ namespace SHiP::random {
 
 /// A fixed-arity distribution that transforms one 4-word Philox block into
 /// `block_size` independent deviates and supports O(1) stateless random access.
-/// Copying a `result_type` must not throw, since views copy results in
-/// `noexcept` functions.
+/// Default-constructing, copying and moving a `result_type` must not throw:
+/// view iterators default-construct their block cache, copy and move it with
+/// the iterator, and assign `eval_block()`'s result to it, all in `noexcept`
+/// functions.
 template <typename D>
 concept BlockDistribution = requires(D const& dist, Block b, PhiloxStream s, std::uint64_t idx) {
     typename D::result_type;
     { D::block_size } -> std::convertible_to<std::size_t>;
     requires(D::block_size > 0U);
-    requires std::is_nothrow_copy_constructible_v<typename D::result_type> &&
-                 std::is_nothrow_copy_assignable_v<typename D::result_type>;
+    requires std::is_nothrow_default_constructible_v<typename D::result_type> &&
+                 std::is_nothrow_copy_constructible_v<typename D::result_type> &&
+                 std::is_nothrow_copy_assignable_v<typename D::result_type> &&
+                 std::is_nothrow_move_constructible_v<typename D::result_type> &&
+                 std::is_nothrow_move_assignable_v<typename D::result_type>;
     {
         dist.eval_block(b)
     } noexcept -> std::same_as<std::array<typename D::result_type, D::block_size>>;

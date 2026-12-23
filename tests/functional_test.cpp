@@ -24,6 +24,7 @@
 #include <set>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -123,6 +124,10 @@ static_assert(BoundedFunctionalView<decltype(rviews::samples(PhiloxStream{1},
 static_assert(
     UnboundedFunctionalView<decltype(rviews::samples(PhiloxStream{1}, CountingUniform{nullptr}))>);
 
+// The types down to ThrowingMoveDist declare potentially throwing special
+// members on purpose, and only exist for the concept and noexcept checks.
+// NOLINTBEGIN(cppcoreguidelines-special-member-functions,modernize-use-equals-default,cert-oop54-cpp,bugprone-unsafe-to-allow-exceptions)
+
 // Views copy block results inside noexcept functions, so a result type whose
 // copies can throw must not satisfy the concept.
 struct ThrowingCopy {
@@ -137,6 +142,54 @@ struct ThrowingCopyBlock {
     [[nodiscard]] static ThrowingCopy at(PhiloxStream s, std::uint64_t index) noexcept;
 };
 static_assert(!BlockDistribution<ThrowingCopyBlock>);
+
+// Iterators also default-construct their block cache and move it, so a result
+// type whose default constructor or moves can throw must not satisfy it either.
+template <typename R>
+struct BlockOf {
+    using result_type = R;
+    static constexpr std::size_t block_size = 4U;
+    [[nodiscard]] std::array<R, 4> eval_block(Block b) const noexcept;
+    [[nodiscard]] static R at(PhiloxStream s, std::uint64_t index) noexcept;
+};
+struct ThrowingDefault {
+    ThrowingDefault() noexcept(false) {}
+};
+struct ThrowingMove {
+    ThrowingMove() = default;
+    ThrowingMove(ThrowingMove const& /*other*/) noexcept = default;
+    ThrowingMove(ThrowingMove&& /*other*/) noexcept(false) {}
+    ThrowingMove& operator=(ThrowingMove const& /*other*/) noexcept = default;
+    ThrowingMove& operator=(ThrowingMove&& /*other*/) noexcept(false) { return *this; }
+    ~ThrowingMove() = default;
+};
+static_assert(BlockDistribution<BlockOf<double>>);
+static_assert(!BlockDistribution<BlockOf<ThrowingDefault>>);
+static_assert(!BlockDistribution<BlockOf<ThrowingMove>>);
+
+// Handing out an iterator copies the distribution and then moves it, so a
+// distribution whose move can throw makes those operations potentially
+// throwing even if its copy cannot.
+struct ThrowingMoveDist : BlockOf<double> {
+    ThrowingMoveDist() = default;
+    ThrowingMoveDist(ThrowingMoveDist const& /*other*/) noexcept = default;
+    ThrowingMoveDist(ThrowingMoveDist&& /*other*/) noexcept(false) {}
+    ThrowingMoveDist& operator=(ThrowingMoveDist const& /*other*/) = delete;
+    ThrowingMoveDist& operator=(ThrowingMoveDist&& /*other*/) = delete;
+    ~ThrowingMoveDist() = default;
+};
+static_assert(BlockDistribution<ThrowingMoveDist>);
+// NOLINTEND(cppcoreguidelines-special-member-functions,modernize-use-equals-default,cert-oop54-cpp,bugprone-unsafe-to-allow-exceptions)
+using ThrowingMoveView =
+    decltype(rviews::samples(PhiloxStream{1}, std::declval<ThrowingMoveDist>(), 10));
+using ThrowingMoveIter = ThrowingMoveView::Iterator;
+static_assert(!noexcept(std::declval<ThrowingMoveView const&>().begin()));
+static_assert(!noexcept(std::declval<ThrowingMoveView const&>().end()));
+static_assert(!noexcept(std::declval<ThrowingMoveIter&>()++));
+static_assert(!noexcept(std::declval<ThrowingMoveIter const&>() + 1));
+using UniformView = decltype(rviews::samples(PhiloxStream{1}, Uniform<>{}, 10));
+static_assert(noexcept(std::declval<UniformView const&>().begin()));
+static_assert(noexcept(std::declval<UniformView::Iterator const&>() + 1));
 
 // A sampler that returns a reference to its own member: views must still
 // yield prvalues.

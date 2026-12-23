@@ -156,6 +156,10 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
     static constexpr std::size_t kBlock = Dist::block_size;
     /// Number of elements in one stream (2^32 blocks).
     static constexpr std::uint64_t kDomainEnd = (1ULL << 32U) * kBlock;
+    /// Whether handing out an iterator cannot throw: it takes a copy of the
+    /// distribution and moves it into place (and on return).
+    static constexpr bool kNothrowHandOut =
+        std::is_nothrow_copy_constructible_v<Dist> && std::is_nothrow_move_constructible_v<Dist>;
 
     class Iterator {
        public:
@@ -194,7 +198,7 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
             }
             return *this;
         }
-        Iterator operator++(int) noexcept(std::is_nothrow_copy_constructible_v<Dist>) {
+        Iterator operator++(int) noexcept(kNothrowHandOut) {
             Iterator copy = *this;
             ++(*this);
             return copy;
@@ -204,7 +208,7 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
             sync_cache();
             return *this;
         }
-        Iterator operator--(int) noexcept(std::is_nothrow_copy_constructible_v<Dist>) {
+        Iterator operator--(int) noexcept(kNothrowHandOut) {
             Iterator copy = *this;
             --(*this);
             return copy;
@@ -216,18 +220,18 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
         }
         Iterator& operator-=(difference_type n) noexcept { return *this += -n; }
 
-        [[nodiscard]] friend Iterator operator+(Iterator it, difference_type n) noexcept(
-            std::is_nothrow_copy_constructible_v<Dist>) {
+        [[nodiscard]] friend Iterator operator+(Iterator it,
+                                                difference_type n) noexcept(kNothrowHandOut) {
             it += n;
             return it;
         }
-        [[nodiscard]] friend Iterator operator+(difference_type n, Iterator it) noexcept(
-            std::is_nothrow_copy_constructible_v<Dist>) {
+        [[nodiscard]] friend Iterator operator+(difference_type n,
+                                                Iterator it) noexcept(kNothrowHandOut) {
             it += n;
             return it;
         }
-        [[nodiscard]] friend Iterator operator-(Iterator it, difference_type n) noexcept(
-            std::is_nothrow_copy_constructible_v<Dist>) {
+        [[nodiscard]] friend Iterator operator-(Iterator it,
+                                                difference_type n) noexcept(kNothrowHandOut) {
             it -= n;
             return it;
         }
@@ -283,12 +287,12 @@ class BlockSampleView : public std::ranges::view_interface<BlockSampleView<Dist,
         requires Bounded
         : stream_{stream}, dist_{std::move(dist)}, count_{count} {}
 
-    [[nodiscard]] Iterator begin() const noexcept(std::is_nothrow_copy_constructible_v<Dist>) {
+    [[nodiscard]] Iterator begin() const noexcept(kNothrowHandOut) {
         std::uint64_t const limit = Bounded ? count_ : std::numeric_limits<std::uint64_t>::max();
         return Iterator{stream_, dist_, 0ULL, limit};
     }
 
-    [[nodiscard]] auto end() const noexcept(std::is_nothrow_copy_constructible_v<Dist>) {
+    [[nodiscard]] auto end() const noexcept(kNothrowHandOut) {
         if constexpr (Bounded) {
             return Iterator{stream_, dist_, count_, count_};
         } else {
