@@ -1,0 +1,17 @@
+name: Re-run jobs that never got a runner
+
+# The macOS arm64 runners are often short of capacity, and a job that waits
+# too long is cancelled without having run. Re-run such runs.
+on:
+  workflow_run:
+    workflows: [Pixi Build]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    permissions:
+      actions: write  # re-run the run
+      checks: read    # read the jobs' annotations
+    uses: ShipSoft/.github/.github/workflows/rerun-unacquired.yml@main
