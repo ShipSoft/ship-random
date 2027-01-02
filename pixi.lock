@@ -2,19 +2,19 @@ version: 7
 platforms:
 - name: linux-64
   virtual-packages:
-  - __unix=0
+  - __unix=0=0
   - __linux=4.18
   - __glibc=2.28
   - __archspec=0=x86_64
 - name: linux-aarch64
   virtual-packages:
-  - __unix=0
+  - __unix=0=0
   - __linux=4.18
   - __glibc=2.28
   - __archspec=0=aarch64
 - name: osx-arm64
   virtual-packages:
-  - __unix=0
+  - __unix=0=0
   - __osx=13.0
   - __archspec=0=m1
 environments:
@@ -585,7 +585,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-2.8.1-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - conda: https://prefix.dev/ship-experiment/stable/noarch/random123-1.14.0-h4616a5c_1.conda
-      - pypi: https://files.pythonhosted.org/packages/9e/b6/e8b3e418b7aad6fb4a44d3dd106b81483ee52581730dcf69f3f703af7bd9/gersemi-0.30.0-cp315-cp315-manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/36/84/0e643d88995069b1e50a66b16b6d83fdb158585624f53bce0d0f81c52ad2/gersemi-0.30.3-cp315-cp315-manylinux_2_28_x86_64.whl
       linux-aarch64:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/binutils-2.46.1-default_hf1166c9_103.conda
@@ -707,7 +707,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-2.8.1-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - conda: https://prefix.dev/ship-experiment/stable/noarch/random123-1.14.0-h4616a5c_1.conda
-      - pypi: https://files.pythonhosted.org/packages/4b/57/32ed85688ea2de4fe268190915368ba46f04a1316c3e3563793fb84b669f/gersemi-0.30.0-cp315-cp315-manylinux_2_28_aarch64.whl
+      - pypi: https://files.pythonhosted.org/packages/2b/74/e579ea388f4daef114f5fb39df9bf298fbeed1d98f8d20dc70bfc5a7ea22/gersemi-0.30.3-cp315-cp315-manylinux_2_28_aarch64.whl
       osx-arm64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/argcomplete-3.7.2-pyhcf101f3_0.conda
@@ -817,7 +817,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/yaml-0.2.7-h4c53d1a_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.6.0-hc9dc16f_0.conda
       - conda: https://prefix.dev/ship-experiment/stable/noarch/random123-1.14.0-h4616a5c_1.conda
-      - pypi: https://files.pythonhosted.org/packages/fa/0f/0c59b34d572bcf78831fcedb8c2bda2b7d203cf3ba6a4311ae5581f23a2f/gersemi-0.30.0-cp315-cp315-macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/8f/fb/6fc0ad5368087fb05923c5a0a52707d55a7ecc0bb1558e8a0f524c9d1939/gersemi-0.30.3-cp315-cp315-macosx_11_0_arm64.whl
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   build_number: 20
@@ -4961,7 +4961,7 @@ packages:
   - yaml >=0.2.7,<0.3.0a0
   license: MIT
   purls:
-  - pkg:pypi/pyyaml?source=hash-mapping
+  - pkg:pypi/pyyaml?source=compressed-mapping
   run_exports: {}
   size: 207853
   timestamp: 1797340414541
@@ -5096,24 +5096,24 @@ packages:
   run_exports: {}
   size: 44148
   timestamp: 1781443807524
-- pypi: https://files.pythonhosted.org/packages/4b/57/32ed85688ea2de4fe268190915368ba46f04a1316c3e3563793fb84b669f/gersemi-0.30.0-cp315-cp315-manylinux_2_28_aarch64.whl
+- pypi: https://files.pythonhosted.org/packages/2b/74/e579ea388f4daef114f5fb39df9bf298fbeed1d98f8d20dc70bfc5a7ea22/gersemi-0.30.3-cp315-cp315-manylinux_2_28_aarch64.whl
   name: gersemi
-  version: 0.30.0
-  sha256: 94d570ba9091b411ca8f182daaf7e0fbf2d656c5785dbeeb8c2cfcb08fc3aa30
+  version: 0.30.3
+  sha256: c791716ef7e19455414e1f7c3ac6f3b9494ae9893ab45c91b12afae4b06a4cd3
   requires_dist:
   - pyyaml>=5,<7
   requires_python: '>=3.9'
-- pypi: https://files.pythonhosted.org/packages/9e/b6/e8b3e418b7aad6fb4a44d3dd106b81483ee52581730dcf69f3f703af7bd9/gersemi-0.30.0-cp315-cp315-manylinux_2_28_x86_64.whl
+- pypi: https://files.pythonhosted.org/packages/36/84/0e643d88995069b1e50a66b16b6d83fdb158585624f53bce0d0f81c52ad2/gersemi-0.30.3-cp315-cp315-manylinux_2_28_x86_64.whl
   name: gersemi
-  version: 0.30.0
-  sha256: e5be2f6ee3dea29ab4f881dc2688e2217aade8e8e8809011e357eb814ab04548
+  version: 0.30.3
+  sha256: d9bd1a396982f040c77c745b922f2f1dc6ae2641e4b6d4d3cd0932b684d0c6fb
   requires_dist:
   - pyyaml>=5,<7
   requires_python: '>=3.9'
-- pypi: https://files.pythonhosted.org/packages/fa/0f/0c59b34d572bcf78831fcedb8c2bda2b7d203cf3ba6a4311ae5581f23a2f/gersemi-0.30.0-cp315-cp315-macosx_11_0_arm64.whl
+- pypi: https://files.pythonhosted.org/packages/8f/fb/6fc0ad5368087fb05923c5a0a52707d55a7ecc0bb1558e8a0f524c9d1939/gersemi-0.30.3-cp315-cp315-macosx_11_0_arm64.whl
   name: gersemi
-  version: 0.30.0
-  sha256: d00961df16f6a42f602bd7231233a555364154d8641d24c519b49f4efe13617a
+  version: 0.30.3
+  sha256: fb5e94f5842ed545f42229a8d7414ab1494de9f00b8122eb40bfd1b93726e7c3
   requires_dist:
   - pyyaml>=5,<7
   requires_python: '>=3.9'
